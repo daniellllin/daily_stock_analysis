@@ -16,13 +16,15 @@ A股自选股智能分析系统 - 通知层
 """
 from __future__ import annotations
 
+import functools
 import logging
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import List, Dict, Any, Optional, Tuple, TYPE_CHECKING
+from typing import List, Dict, Any, Callable, Optional, Tuple, TYPE_CHECKING
 from enum import Enum
 
+from src.chinese_script import to_traditional_chinese
 from src.config import Config, get_config
 from src.enums import ReportType
 from src.market_phase_summary import format_public_market_status_line, format_public_phase_pack_excerpt
@@ -3055,6 +3057,55 @@ class NotificationService(
         )
         logger.info("Uploading file to Feishu: %s", filepath)
         return self.send_feishu_file(filepath)
+
+
+# Outgoing-text entry points that get Simplified -> Traditional Chinese conversion
+# when REPORT_LANGUAGE=zh-tw / zh-hant. Covers both the unified send() path and the
+# pipeline's direct per-channel calls. Conversion is idempotent, so nested calls
+# (send_with_results -> send_to_telegram) are safe.
+_TRADITIONAL_CHINESE_TEXT_METHODS = (
+    "send_with_results",
+    "send_to_context",
+    "save_and_send_feishu_file",
+    "send_to_astrbot",
+    "send_to_custom",
+    "send_to_dingtalk",
+    "send_to_discord",
+    "send_to_email",
+    "send_to_feishu",
+    "send_to_gotify",
+    "send_to_ntfy",
+    "send_to_pushover",
+    "send_to_pushplus",
+    "send_to_serverchan3",
+    "send_to_slack",
+    "send_to_telegram",
+    "send_to_wechat",
+)
+_TRADITIONAL_CHINESE_TEXT_KWARGS = ("content", "title", "subject")
+
+
+def _with_traditional_chinese_text(method: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(method)
+    def wrapper(self: "NotificationService", *args: Any, **kwargs: Any) -> Any:
+        if getattr(getattr(self, "_config", None), "report_traditional_chinese", False) is True:
+            if args and isinstance(args[0], str):
+                args = (to_traditional_chinese(args[0]),) + args[1:]
+            for key in _TRADITIONAL_CHINESE_TEXT_KWARGS:
+                if isinstance(kwargs.get(key), str):
+                    kwargs[key] = to_traditional_chinese(kwargs[key])
+        return method(self, *args, **kwargs)
+
+    return wrapper
+
+
+for _method_name in _TRADITIONAL_CHINESE_TEXT_METHODS:
+    setattr(
+        NotificationService,
+        _method_name,
+        _with_traditional_chinese_text(getattr(NotificationService, _method_name)),
+    )
+del _method_name
 
 
 class NotificationBuilder:

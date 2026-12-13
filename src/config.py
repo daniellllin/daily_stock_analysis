@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from src.core.config_manager import unescape_compose_sensitive_env_value
 from src.report_language import (
     is_supported_report_language_value,
+    is_traditional_chinese_report_language,
     normalize_report_language,
 )
 from src.notification_routing import parse_notification_route_channels
@@ -1548,6 +1549,8 @@ class Config:
     # 报告类型：simple(精简) 或 full(完整)
     report_type: str = "simple"
     report_language: str = "zh"
+    # REPORT_LANGUAGE=zh-tw / zh-hant: keep zh analysis, push notifications in Traditional Chinese
+    report_traditional_chinese: bool = False
 
     # 仅分析结果摘要：true 时只推送汇总，不含个股详情（Issue #262）
     report_summary_only: bool = False
@@ -2564,6 +2567,7 @@ class Config:
             single_stock_notify=os.getenv('SINGLE_STOCK_NOTIFY', 'false').lower() == 'true',
             report_type=cls._parse_report_type(os.getenv('REPORT_TYPE', 'simple')),
             report_language=cls._parse_report_language(report_language_raw),
+            report_traditional_chinese=is_traditional_chinese_report_language(report_language_raw),
             report_summary_only=os.getenv('REPORT_SUMMARY_ONLY', 'false').lower() == 'true',
             report_show_llm_model=report_show_llm_model,
             report_templates_dir=os.getenv('REPORT_TEMPLATES_DIR', 'templates'),
@@ -3489,7 +3493,7 @@ class Config:
         raw = (value or "").strip()
         if raw and not is_supported_report_language_value(raw):
             logging.getLogger(__name__).warning(
-                "REPORT_LANGUAGE '%s' invalid, fallback to 'zh' (valid: zh/en/ko)",
+                "REPORT_LANGUAGE '%s' invalid, fallback to 'zh' (valid: zh/zh-tw/en/ko)",
                 value,
             )
         return normalized
