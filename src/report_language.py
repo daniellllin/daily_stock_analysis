@@ -17,6 +17,8 @@ _REPORT_LANGUAGE_ALIASES = {
     "zh_hans": "zh",
     "zh-tw": "zh",
     "zh_tw": "zh",
+    "zh-hant": "zh",
+    "zh_hant": "zh",
     "cn": "zh",
     "chinese": "zh",
     "english": "en",
@@ -29,6 +31,10 @@ _REPORT_LANGUAGE_ALIASES = {
     "ko-kr": "ko",
     "ko_kr": "ko",
 }
+
+# Raw REPORT_LANGUAGE values that keep the zh pipeline but convert pushed
+# notifications to Traditional Chinese (Taiwan). See src/chinese_script.py.
+_TRADITIONAL_CHINESE_REPORT_LANGUAGE_VALUES = frozenset({"zh-tw", "zh_tw", "zh-hant", "zh_hant"})
 
 _OPERATION_ADVICE_CANONICAL_MAP = {
     "强烈买入": "strong_buy",
@@ -882,6 +888,14 @@ def is_supported_report_language_value(value: Optional[str]) -> bool:
     if not candidate:
         return False
     return candidate in SUPPORTED_REPORT_LANGUAGES or candidate in _REPORT_LANGUAGE_ALIASES
+
+
+def is_traditional_chinese_report_language(value: Optional[str]) -> bool:
+    """Return whether the raw REPORT_LANGUAGE asks for Traditional Chinese output."""
+    if not isinstance(value, str):
+        return False
+    candidate = value.strip().lower().replace(" ", "_")
+    return candidate in _TRADITIONAL_CHINESE_REPORT_LANGUAGE_VALUES
 
 
 def get_report_labels(language: Optional[str]) -> Dict[str, str]:
