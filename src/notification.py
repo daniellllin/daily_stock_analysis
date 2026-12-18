@@ -39,8 +39,10 @@ from src.notification_noise import (
     record_notification_noise,
     release_notification_noise,
 )
+from src.market_context import detect_market
 from src.report_language import (
     get_localized_stock_name,
+    get_market_group_label,
     get_report_labels,
     get_signal_level,
     get_chip_unavailable_reason,
@@ -256,6 +258,36 @@ class ChannelDetector:
         return names.get(channel, "未知渠道")
 
 
+_DEFAULT_MARKET_GROUP_ORDER = ("cn", "hk", "tw", "jp", "kr", "us", "au")
+
+
+def sort_results_by_market(
+    results: List["AnalysisResult"],
+    stock_list: Optional[List[str]] = None,
+) -> List["AnalysisResult"]:
+    """Group results by market, then by score (high first) inside each market.
+
+    Market order follows the first appearance of each market in ``stock_list``
+    (STOCK_LIST), then the default order. Single-market lists keep the plain
+    score order.
+    """
+    order: List[str] = []
+    for code in stock_list if isinstance(stock_list, list) else []:
+        market = detect_market(str(code))
+        if market not in order:
+            order.append(market)
+    for market in _DEFAULT_MARKET_GROUP_ORDER:
+        if market not in order:
+            order.append(market)
+    rank = {market: index for index, market in enumerate(order)}
+
+    def _key(result: "AnalysisResult") -> Tuple[int, float]:
+        market = detect_market(getattr(result, "code", "") or "")
+        return rank.get(market, len(rank)), -(getattr(result, "sentiment_score", 0) or 0)
+
+    return sorted(results, key=_key)
+
+
 class NotificationService(
     AstrbotSender,
     CustomWebhookSender,
@@ -349,6 +381,11 @@ class NotificationService(
         if isinstance(report_type, ReportType):
             return report_type
         return ReportType.from_str(report_type)
+
+    def _sort_results_for_report(self, results: List[AnalysisResult]) -> List[AnalysisResult]:
+        """Report order: grouped by market (STOCK_LIST order), score high to low inside."""
+        stock_list = getattr(getattr(self, "_config", None), "stock_list", None)
+        return sort_results_by_market(results, stock_list if isinstance(stock_list, list) else None)
 
     def _get_report_language(self, payload: Optional[Any] = None) -> str:
         """Resolve report language from result payload or global config."""
@@ -1003,12 +1040,8 @@ class NotificationService(
         self._append_market_status_line(report_lines, results, report_language)
         report_lines.extend(["---", ""])
 
-        # 按评分排序（高分在前）
-        sorted_results = sorted(
-            results,
-            key=lambda x: x.sentiment_score,
-            reverse=True
-        )
+        # 按市场分组（STOCK_LIST 顺序），组内按评分排序（高分在前）
+        sorted_results = self._sort_results_for_report(results)
 
         buy_count, sell_count, hold_count = self._count_display_decisions(results, report_language)
         avg_score = sum(r.sentiment_score for r in results) / len(results) if results else 0
@@ -1388,8 +1421,9 @@ class NotificationService(
         if report_date is None:
             report_date = datetime.now().strftime('%Y-%m-%d')
 
-        # 按评分排序（高分在前）
-        sorted_results = sorted(results, key=lambda x: x.sentiment_score, reverse=True)
+        # 按市场分组（STOCK_LIST 顺序），组内按评分排序（高分在前）
+        sorted_results = self._sort_results_for_report(results)
+        show_market_groups = len({detect_market(r.code) for r in sorted_results}) > 1
 
         buy_count, sell_count, hold_count = self._count_display_decisions(results, report_language)
 
@@ -1407,7 +1441,15 @@ class NotificationService(
                 f"## 📊 {labels['summary_heading']}",
                 "",
             ])
+            summary_market: Optional[str] = None
             for r in sorted_results:
+                if show_market_groups:
+                    r_market = detect_market(r.code)
+                    if r_market != summary_market:
+                        if summary_market is not None:
+                            report_lines.append("")
+                        report_lines.append(f"**{get_market_group_label(r_market, report_language)}**")
+                        summary_market = r_market
                 signal_text, signal_emoji, _ = self._get_signal_level(r)
                 display_name = self._get_display_name(r, report_language)
                 report_lines.append(
@@ -1429,7 +1471,16 @@ class NotificationService(
 
         # 逐个股票的决策仪表盘（Issue #262: summary_only 时跳过详情）
         if not self._report_summary_only:
+            detail_market: Optional[str] = None
             for result in sorted_results:
+                if show_market_groups:
+                    result_market = detect_market(result.code)
+                    if result_market != detail_market:
+                        report_lines.extend([
+                            f"# {get_market_group_label(result_market, report_language)}",
+                            "",
+                        ])
+                        detail_market = result_market
                 signal_text, signal_emoji, signal_tag = self._get_signal_level(result)
                 raw_dashboard = getattr(result, 'dashboard', None)
                 dashboard = raw_dashboard if isinstance(raw_dashboard, dict) else {}
@@ -1747,7 +1798,7 @@ class NotificationService(
         report_date = datetime.now().strftime('%Y-%m-%d')
 
         # 按评分排序
-        sorted_results = sorted(results, key=lambda x: x.sentiment_score, reverse=True)
+        sorted_results = self._sort_results_for_report(results)
 
         buy_count, sell_count, hold_count = self._count_display_decisions(results, report_language)
 
@@ -1928,7 +1979,7 @@ class NotificationService(
         labels = get_report_labels(report_language)
 
         # 按评分排序
-        sorted_results = sorted(results, key=lambda x: x.sentiment_score, reverse=True)
+        sorted_results = self._sort_results_for_report(results)
 
         buy_count, sell_count, hold_count = self._count_display_decisions(results, report_language)
         avg_score = sum(r.sentiment_score for r in results) / len(results) if results else 0
@@ -2025,7 +2076,7 @@ class NotificationService(
         # Fallback: brief summary from dashboard report
         if not results:
             return f"# {report_date} {labels['brief_title']}\n\n{labels['no_results']}"
-        sorted_results = sorted(results, key=lambda x: x.sentiment_score, reverse=True)
+        sorted_results = self._sort_results_for_report(results)
         buy_count, sell_count, hold_count = self._count_display_decisions(results, report_language)
         lines = [
             f"# {report_date} {labels['brief_title']}",
@@ -3152,7 +3203,7 @@ class NotificationBuilder:
         labels = get_report_labels(report_language)
         lines = [f"📊 **{labels['summary_heading']}**", ""]
 
-        for r in sorted(results, key=lambda x: x.sentiment_score, reverse=True):
+        for r in sort_results_by_market(results, getattr(get_config(), "stock_list", None)):
             display_action = display_action_fields_for_result(
                 r,
                 report_language=report_language,

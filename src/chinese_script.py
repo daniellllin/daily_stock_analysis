@@ -52,7 +52,8 @@ def to_traditional_chinese(text: Any) -> Any:
     if converter is None:
         return text
     try:
-        return converter(text)
+        # s2twp maps every 台 to 臺 (臺積電, 新臺幣); everyday Taiwan usage keeps 台.
+        return converter(text).replace("臺", "台")
     except Exception as exc:  # pragma: no cover - defensive
         logger.warning("Traditional Chinese conversion failed, sending original text: %s", exc)
         return text

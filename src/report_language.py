@@ -898,6 +898,24 @@ def is_traditional_chinese_report_language(value: Optional[str]) -> bool:
     return candidate in _TRADITIONAL_CHINESE_REPORT_LANGUAGE_VALUES
 
 
+_MARKET_GROUP_LABELS = {
+    "cn": ("🇨🇳", {"zh": "A股", "en": "China A-Shares", "ko": "중국 A주"}),
+    "hk": ("🇭🇰", {"zh": "港股", "en": "Hong Kong", "ko": "홍콩"}),
+    "tw": ("🇹🇼", {"zh": "台股", "en": "Taiwan", "ko": "대만"}),
+    "jp": ("🇯🇵", {"zh": "日股", "en": "Japan", "ko": "일본"}),
+    "kr": ("🇰🇷", {"zh": "韩股", "en": "Korea", "ko": "한국"}),
+    "us": ("🇺🇸", {"zh": "美股", "en": "US", "ko": "미국"}),
+    "au": ("🇦🇺", {"zh": "澳股", "en": "Australia", "ko": "호주"}),
+}
+
+
+def get_market_group_label(market: str, language: Optional[str]) -> str:
+    """Return a flag-prefixed market name used as a report group heading."""
+    flag, names = _MARKET_GROUP_LABELS.get(market, ("", {"zh": market, "en": market, "ko": market}))
+    name = names.get(normalize_report_language(language), names["zh"])
+    return f"{flag} {name}".strip()
+
+
 def get_report_labels(language: Optional[str]) -> Dict[str, str]:
     """Return UI copy for the selected report language."""
     normalized = normalize_report_language(language)

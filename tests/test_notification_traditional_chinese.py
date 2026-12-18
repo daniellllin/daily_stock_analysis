@@ -29,7 +29,7 @@ from src.report_language import (
 )
 
 SIMPLIFIED = "📊 贵州茅台 股价 买入 观望 软件 信息"
-TRADITIONAL = "📊 貴州茅臺 股價 買入 觀望 軟體 資訊"
+TRADITIONAL = "📊 貴州茅台 股價 買入 觀望 軟體 資訊"
 
 
 def _ok_response() -> requests.Response:
@@ -64,6 +64,9 @@ class ReportLanguageAliasTestCase(unittest.TestCase):
         self.assertEqual(converted, TRADITIONAL)
         self.assertEqual(to_traditional_chinese(converted), converted)
         self.assertIsNone(to_traditional_chinese(None))
+
+    def test_conversion_keeps_common_tai_character(self) -> None:
+        self.assertEqual(to_traditional_chinese("台积电 台股 新台币"), "台積電 台股 新台幣")
 
 
 class ConfigParseTestCase(unittest.TestCase):
@@ -118,7 +121,7 @@ class NotificationConversionTestCase(unittest.TestCase):
 
         self.assertTrue(NotificationService().send_to_telegram(SIMPLIFIED))
 
-        self.assertIn("貴州茅臺", self._sent_texts(mock_post)[0])
+        self.assertIn("貴州茅台", self._sent_texts(mock_post)[0])
 
     @mock.patch("src.notification.get_config")
     @mock.patch("requests.post")
