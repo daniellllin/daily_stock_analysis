@@ -600,6 +600,28 @@ def _startup_config_warnings(config: Config, args: argparse.Namespace) -> List[s
     ]
 
 
+def _filter_codes_by_markets(
+    stock_codes: List[str],
+    analysis_targets: Optional[List[Any]],
+    markets: List[str],
+) -> Tuple[List[str], Optional[List[Any]]]:
+    """Keep codes (and aligned analysis targets) whose market is in ``markets``."""
+    from src.market_context import detect_market
+
+    wanted = set(markets)
+    keep = [index for index, code in enumerate(stock_codes) if detect_market(str(code)) in wanted]
+    kept = set(keep)
+    skipped = [code for index, code in enumerate(stock_codes) if index not in kept]
+    if skipped:
+        logger.info("ANALYSIS_MARKETS=%s skipped stocks: %s", ",".join(markets), skipped)
+    filtered_codes = [stock_codes[index] for index in keep]
+    if analysis_targets is None:
+        return filtered_codes, None
+    if len(analysis_targets) != len(stock_codes):
+        raise ValueError("analysis_targets must align with stock_codes")
+    return filtered_codes, [analysis_targets[index] for index in keep]
+
+
 def _compute_trading_day_filter(
     config: Config,
     args: argparse.Namespace,
@@ -1142,6 +1164,19 @@ def run_full_analysis(
                 "No report generated in this run: STOCK_LIST is empty and market review is disabled."
             )
             return _return_with_auto_backtest(False)
+
+        # ANALYSIS_MARKETS: keep only watchlist stocks of the selected markets
+        analysis_markets = getattr(config, "analysis_markets", None) or []
+        if analysis_markets and portfolio_stock_codes is None and effective_codes:
+            effective_codes, analysis_targets = _filter_codes_by_markets(
+                effective_codes, analysis_targets, analysis_markets
+            )
+            if not effective_codes and not market_review_requested:
+                logger.info(
+                    "No STOCK_LIST stocks match ANALYSIS_MARKETS=%s, skipping run.",
+                    ",".join(analysis_markets),
+                )
+                return True
 
         # Issue #373: Trading day filter (per-stock, per-market)
         filtered_codes, effective_region, should_skip = _compute_trading_day_filter(
