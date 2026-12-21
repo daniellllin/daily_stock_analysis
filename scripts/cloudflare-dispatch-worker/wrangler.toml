@@ -8,8 +8,9 @@ GITHUB_WORKFLOW = "00-daily-analysis.yml"
 GITHUB_REF = "main"
 
 # UTC. Keep in sync with CRON_MARKETS in worker.js.
+# Day names on purpose: Cloudflare cron counts 1 = Sunday, so "1-5" is Sunday-Thursday.
 [triggers]
-crons = ["23 9 * * 1-5", "23 22 * * 1-5"]
+crons = ["23 9 * * MON-FRI", "23 22 * * MON-FRI"]
 
 # Secrets (not stored here): GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY (GitHub App .pem content)
 #   npx wrangler secret put GITHUB_APP_ID

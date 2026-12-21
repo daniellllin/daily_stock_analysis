@@ -22,6 +22,9 @@ WORKFLOW_PATH = ROOT_DIR / ".github/workflows/00-daily-analysis.yml"
 WORKER_DIR = ROOT_DIR / "scripts/cloudflare-dispatch-worker"
 TW_CRON = "23 9 * * 1-5"
 US_CRON = "23 22 * * 1-5"
+# Cloudflare cron counts 1 = Sunday, so the Worker uses day names instead of 1-5.
+CF_TW_CRON = "23 9 * * MON-FRI"
+CF_US_CRON = "23 22 * * MON-FRI"
 
 
 class ParseAnalysisMarketsTestCase(unittest.TestCase):
@@ -101,8 +104,12 @@ class DispatchWorkerContractTestCase(unittest.TestCase):
         worker_js = (WORKER_DIR / "worker.js").read_text(encoding="utf-8")
         cron_markets = dict(re.findall(r'"([^"]+)":\s*"(tw|us)"', worker_js))
 
-        self.assertEqual(wrangler["triggers"]["crons"], [TW_CRON, US_CRON])
-        self.assertEqual(cron_markets, {TW_CRON: "tw", US_CRON: "us"})
+        self.assertEqual(wrangler["triggers"]["crons"], [CF_TW_CRON, CF_US_CRON])
+        self.assertEqual(cron_markets, {CF_TW_CRON.lower(): "tw", CF_US_CRON.lower(): "us"})
+        # Same UTC minute/hour as the GitHub schedule it replaces.
+        self.assertEqual(CF_TW_CRON.split()[:2], TW_CRON.split()[:2])
+        self.assertEqual(CF_US_CRON.split()[:2], US_CRON.split()[:2])
+        self.assertNotRegex(" ".join(wrangler["triggers"]["crons"]), r"\* \d-\d")
         self.assertEqual(wrangler["vars"]["GITHUB_WORKFLOW"], WORKFLOW_PATH.name)
         self.assertIn('inputs: { mode: "full", markets: market }', worker_js)
 
