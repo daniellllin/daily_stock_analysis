@@ -933,6 +933,16 @@ schedule:
 
 两个 cron 分别通过 `github.event.schedule` 设置 `ANALYSIS_MARKETS`（`tw` / `us`）与 `MARKET_REVIEW_REGION`，每个时段只分析 `STOCK_LIST` 中对应市场的股票；手动运行（`workflow_dispatch`）分析全部股票，大盘复盘默认 `tw,us`。修改 cron 字串时须同步修改这两处判断。`ANALYSIS_MARKETS` 也可在本地 `.env` 使用（逗号分隔，留空=全部），它会过滤本次运行拿到的股票列表（含 `--stocks`）。
 
+#### 用 Cloudflare Workers 准时触发（可选）
+
+GitHub `schedule` 在高峰期常延迟数小时。`scripts/cloudflare-dispatch-worker/` 提供一个 Cloudflare Worker：其 Cron Triggers（UTC `23 9 * * 1-5` → `tw`，`23 22 * * 1-5` → `us`）准时调用 GitHub `workflow_dispatch`，传入 `markets=tw|us`（`mode=full`，仍执行交易日检查）。
+
+1. GitHub 建立 fine-grained personal access token：仅授权本仓库，权限 **Actions: Read and write**。
+2. Cloudflare 部署 Worker：`cd scripts/cloudflare-dispatch-worker && npx wrangler deploy`，再 `npx wrangler secret put GITHUB_TOKEN`；或在 Dashboard 新建 Worker 贴上 `worker.js`，在 Settings 中添加 Secret `GITHUB_TOKEN` 与两条 Cron Trigger。
+3. 确认 Worker 触发的运行正常后，删除 workflow 中的 `schedule`，避免同一时段运行两次。
+
+修改时间时需同步 `wrangler.toml`、`worker.js` 的 `CRON_MARKETS` 与 workflow 中的 cron 判断。手动运行时 `markets` 默认 `all`（分析全部 `STOCK_LIST`）。
+
 常用时间对照：
 
 | 北京时间 | UTC cron 表达式 |
