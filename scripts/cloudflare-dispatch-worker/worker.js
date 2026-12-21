@@ -12,10 +12,16 @@
 // Optional vars:    GITHUB_REPO (owner/repo), GITHUB_WORKFLOW (file name), GITHUB_REF (branch)
 
 // Cron (UTC) -> market. Keep in sync with wrangler.toml [triggers].crons.
+// Use day names: in Cloudflare cron 1 = Sunday, so "1-5" would mean Sunday-Thursday.
 export const CRON_MARKETS = {
-  "23 9 * * 1-5": "tw", // Taipei 17:23 Mon-Fri, after the TW close
-  "23 22 * * 1-5": "us", // Taipei 06:23 Tue-Sat, after the US close
+  "23 9 * * mon-fri": "tw", // Taipei 17:23 Mon-Fri, after the TW close
+  "23 22 * * mon-fri": "us", // Taipei 06:23 Tue-Sat, after the US close
 };
+
+export function marketForCron(cron) {
+  const normalized = String(cron || "").trim().toLowerCase().replace(/\s+/g, " ");
+  return CRON_MARKETS[normalized];
+}
 
 const DEFAULTS = {
   GITHUB_REPO: "daniellllin/daily_stock_analysis",
@@ -142,7 +148,7 @@ export async function dispatchWorkflow(env, market, fetchImpl = fetch) {
 
 export default {
   async scheduled(event, env) {
-    const market = CRON_MARKETS[event.cron];
+    const market = marketForCron(event.cron);
     if (!market) {
       throw new Error(`No market mapped for cron "${event.cron}"`);
     }

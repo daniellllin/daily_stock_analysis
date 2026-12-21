@@ -935,7 +935,7 @@ schedule:
 
 #### 用 Cloudflare Workers 准时触发（可选）
 
-GitHub `schedule` 在高峰期常延迟数小时。`scripts/cloudflare-dispatch-worker/` 提供一个 Cloudflare Worker：其 Cron Triggers（UTC `23 9 * * 1-5` → `tw`，`23 22 * * 1-5` → `us`）准时调用 GitHub `workflow_dispatch`，传入 `markets=tw|us`（`mode=full`，仍执行交易日检查）。
+GitHub `schedule` 在高峰期常延迟数小时。`scripts/cloudflare-dispatch-worker/` 提供一个 Cloudflare Worker：其 Cron Triggers（UTC `23 9 * * MON-FRI` → `tw`，`23 22 * * MON-FRI` → `us`；Cloudflare cron 的星期 1 = 周日，务必使用 `MON-FRI` 而非 `1-5`）准时调用 GitHub `workflow_dispatch`，传入 `markets=tw|us`（`mode=full`，仍执行交易日检查）。
 
 1. 建立 GitHub App（Settings → Developer settings → GitHub Apps）：关闭 Webhook，Repository permissions 仅 **Actions: Read and write**；生成 private key（`.pem`），并只安装到本仓库。Worker 每次运行用私钥签 JWT 换取 1 小时有效的 installation token，私钥不过期，无需续期。
 2. Cloudflare 部署 Worker：`cd scripts/cloudflare-dispatch-worker && npx wrangler deploy`，再 `npx wrangler secret put GITHUB_APP_ID` 与 `npx wrangler secret put GITHUB_APP_PRIVATE_KEY`（`.pem` 全文）；或在 Dashboard 新建 Worker 贴上 `worker.js`，在 Settings 中添加这两个 Secret 与两条 Cron Trigger。
