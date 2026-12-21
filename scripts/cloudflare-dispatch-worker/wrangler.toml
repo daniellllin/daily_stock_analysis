@@ -11,4 +11,6 @@ GITHUB_REF = "main"
 [triggers]
 crons = ["23 9 * * 1-5", "23 22 * * 1-5"]
 
-# Secret (not stored here):  npx wrangler secret put GITHUB_TOKEN
+# Secrets (not stored here): GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY (GitHub App .pem content)
+#   npx wrangler secret put GITHUB_APP_ID
+#   npx wrangler secret put GITHUB_APP_PRIVATE_KEY < your-app.private-key.pem
