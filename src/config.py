@@ -1289,6 +1289,8 @@ class Config:
     
     # === 自选股配置 ===
     stock_list: List[str] = field(default_factory=list)
+    # ANALYSIS_MARKETS: only analyze watchlist stocks of these markets (empty = all)
+    analysis_markets: List[str] = field(default_factory=list)
 
     # === 飞书云文档配置 ===
     feishu_app_id: Optional[str] = None
@@ -2582,6 +2584,7 @@ class Config:
             wechat_max_bytes=wechat_max_bytes,
             wechat_msg_type=wechat_msg_type_lower,
             discord_max_words=parse_env_int(os.getenv('DISCORD_MAX_WORDS'), 2000, field_name='DISCORD_MAX_WORDS', minimum=1),
+            analysis_markets=cls._parse_analysis_markets(os.getenv('ANALYSIS_MARKETS', '')),
             markdown_to_image_channels=[
                 c.strip().lower()
                 for c in os.getenv('MARKDOWN_TO_IMAGE_CHANNELS', '').split(',')
@@ -3565,6 +3568,24 @@ class Config:
             "(valid: cn / hk / us / jp / kr / tw / au / both; comma-separated valid values supported)"
         )
         return 'cn'
+
+    @classmethod
+    def _parse_analysis_markets(cls, value: Optional[str]) -> List[str]:
+        """Parse ANALYSIS_MARKETS (comma-separated market keys); invalid tokens are ignored."""
+        valid = ("cn", "hk", "us", "jp", "kr", "tw", "au")
+        markets: List[str] = []
+        for token in (value or "").split(","):
+            market = token.strip().lower()
+            if not market:
+                continue
+            if market not in valid:
+                logging.getLogger(__name__).warning(
+                    "Invalid ANALYSIS_MARKETS token '%s' ignored (valid: %s)", token, "/".join(valid)
+                )
+                continue
+            if market not in markets:
+                markets.append(market)
+        return markets
 
     @classmethod
     def _parse_market_review_color_scheme(cls, value: str) -> str:

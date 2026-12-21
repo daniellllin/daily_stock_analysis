@@ -232,7 +232,7 @@ daily_stock_analysis/
 
 ### 5. 完成！
 
-默认每个工作日 **18:00（北京时间）** 自动执行。
+默认台股每个工作日 **17:23（台北时间）**、美股周二到周六 **06:23（台北时间）** 分别自动执行（见下方「GitHub Actions 定时」）。
 
 ---
 
@@ -545,6 +545,7 @@ Flex Web Service token 只能下载预先配置的 Flex 报表，不能下单、
 | `MARKET_REVIEW_ENABLED` | 启用大盘复盘 | `true` |
 | `DAILY_MARKET_CONTEXT_ENABLED` | 将当日大盘环境摘要注入个股分析 Prompt，并在高风险/退潮环境下软化激进买入建议；默认开启，设为 `false` 后仍可运行大盘复盘 | `true` |
 | `MARKET_REVIEW_REGION` | 大盘复盘市场区域：cn(A股)、hk(港股)、us(美股)、jp(日股)、kr(韩股)、tw(台股)、au(澳股，ASX `.AX`，详见 [澳股支持](asx_support.md))、both(全部七个市场 `cn,hk,us,jp,kr,tw,au`)，支持逗号子集（如 cn,tw） | `cn` |
+| `ANALYSIS_MARKETS` | 仅分析 `STOCK_LIST`（含 `--stocks`）中指定市场的股票，逗号分隔：`cn/hk/us/jp/kr/tw/au`；留空=全部。GitHub Actions 定时任务按 cron 自动设为 `tw` / `us` | 空 |
 | `MARKET_REVIEW_COLOR_SCHEME` | 大盘复盘指数涨跌颜色：`green_up`=绿涨红跌（默认），`red_up`=红涨绿跌 | `green_up` |
 | `TRADING_DAY_CHECK_ENABLED` | 交易日检查：默认 `true`，非交易日跳过执行；设为 `false` 或使用 `--force-run` 可强制执行（Issue #373） | `true` |
 | `SCHEDULE_ENABLED` | 启用定时任务 | `false` |
@@ -925,9 +926,12 @@ python main.py --portfolio ibkr
 
 ```yaml
 schedule:
-  # UTC 时间，北京时间 = UTC + 8
-  - cron: '0 10 * * 1-5'   # 周一到周五 18:00（北京时间）
+  # UTC 时间，北京/台北时间 = UTC + 8
+  - cron: '23 9 * * 1-5'    # 台股：周一到周五 17:23（台北）
+  - cron: '23 22 * * 1-5'   # 美股：周二到周六 06:23（台北），对应美股收盘后
 ```
+
+两个 cron 分别通过 `github.event.schedule` 设置 `ANALYSIS_MARKETS`（`tw` / `us`）与 `MARKET_REVIEW_REGION`，每个时段只分析 `STOCK_LIST` 中对应市场的股票；手动运行（`workflow_dispatch`）分析全部股票，大盘复盘默认 `tw,us`。修改 cron 字串时须同步修改这两处判断。`ANALYSIS_MARKETS` 也可在本地 `.env` 使用（逗号分隔，留空=全部），它会过滤本次运行拿到的股票列表（含 `--stocks`）。
 
 常用时间对照：
 

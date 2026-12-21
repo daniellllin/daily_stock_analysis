@@ -205,7 +205,7 @@ To get started quickly, you need at minimum:
 
 ### 5. Done!
 
-Default schedule: Every weekday at **18:00 (Beijing Time)** automatic execution.
+Default schedule: Taiwan stocks every weekday at **17:23 (Taipei time)**, US stocks Tuesday to Saturday at **06:23 (Taipei time)** (see "GitHub Actions Schedule" below).
 
 ---
 
@@ -466,6 +466,7 @@ Implementation: the review prompt asks the LLM to append one ```json structured 
 | `MARKET_REVIEW_ENABLED` | Enable market review | `true` |
 | `DAILY_MARKET_CONTEXT_ENABLED` | Inject the daily market context into stock-analysis prompts and soften aggressive buy advice in high-risk/risk-off markets; enabled by default, and market review can still run when this is set to `false` | `true` |
 | `MARKET_REVIEW_REGION` | Market review region: cn (A-shares), hk (HK stocks), us (US stocks), jp (JP stocks), kr (KR stocks), tw (Taiwan), au (Australia ASX, `.AX`; see [ASX support](asx_support.md)), both (all seven markets `cn,hk,us,jp,kr,tw,au`); comma-separated subsets such as `cn,tw` are supported | `cn` |
+| `ANALYSIS_MARKETS` | Only analyze stocks of these markets from `STOCK_LIST` (including `--stocks`), comma-separated: `cn/hk/us/jp/kr/tw/au`; empty = all. The GitHub Actions schedule sets `tw` / `us` per cron | empty |
 | `MARKET_REVIEW_COLOR_SCHEME` | Index change color style in market reviews: `green_up` = green gains/red losses (default), `red_up` = red gains/green losses | `green_up` |
 | `SCHEDULE_ENABLED` | Enable scheduled tasks | `false` |
 | `SCHEDULE_TIME` | Scheduled execution time | `18:00` |
@@ -868,8 +869,11 @@ Edit `.github/workflows/00-daily-analysis.yml`:
 ```yaml
 schedule:
   # UTC time, Beijing time = UTC + 8
-  - cron: '0 10 * * 1-5'   # Monday to Friday 18:00 (Beijing Time)
+  - cron: '23 9 * * 1-5'    # Taiwan stocks: Mon-Fri 17:23 (Taipei)
+  - cron: '23 22 * * 1-5'   # US stocks: Tue-Sat 06:23 (Taipei), after the US close
 ```
+
+Each cron sets `ANALYSIS_MARKETS` (`tw` / `us`) and `MARKET_REVIEW_REGION` via `github.event.schedule`, so each run only analyzes the matching `STOCK_LIST` stocks; manual runs (`workflow_dispatch`) analyze everything with market review `tw,us`. Keep the cron strings and those two checks in sync. `ANALYSIS_MARKETS` also works in a local `.env` (comma-separated, empty = all) and filters the stock list of the run, including `--stocks`.
 
 Common time reference:
 
