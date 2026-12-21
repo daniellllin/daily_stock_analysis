@@ -2,7 +2,9 @@
 """ANALYSIS_MARKETS filters the watchlist by market; the daily workflow splits TW / US runs."""
 
 import os
+import re
 import sys
+import tomllib
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,6 +19,7 @@ from src.config import Config
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 WORKFLOW_PATH = ROOT_DIR / ".github/workflows/00-daily-analysis.yml"
+WORKER_DIR = ROOT_DIR / "scripts/cloudflare-dispatch-worker"
 TW_CRON = "23 9 * * 1-5"
 US_CRON = "23 22 * * 1-5"
 
@@ -75,6 +78,33 @@ class DailyWorkflowMarketSplitTestCase(unittest.TestCase):
             expr = self.env[key]
             self.assertIn(f"github.event.schedule == '{TW_CRON}' && 'tw'", expr, key)
             self.assertIn(f"github.event.schedule == '{US_CRON}' && 'us'", expr, key)
+
+    def test_dispatch_input_markets_overrides_schedule(self) -> None:
+        triggers = self.workflow.get("on", self.workflow.get(True))
+        markets_input = triggers["workflow_dispatch"]["inputs"]["markets"]
+        self.assertEqual(markets_input["options"], ["all", "tw", "us"])
+        self.assertEqual(markets_input["default"], "all")
+        for key in ("ANALYSIS_MARKETS", "MARKET_REVIEW_REGION"):
+            expr = self.env[key]
+            self.assertTrue(
+                expr.startswith(
+                    "${{ (github.event.inputs.markets == 'tw' || github.event.inputs.markets == 'us')"
+                    " && github.event.inputs.markets ||"
+                ),
+                key,
+            )
+
+
+class DispatchWorkerContractTestCase(unittest.TestCase):
+    def test_worker_crons_match_wrangler_and_workflow_markets(self) -> None:
+        wrangler = tomllib.loads((WORKER_DIR / "wrangler.toml").read_text(encoding="utf-8"))
+        worker_js = (WORKER_DIR / "worker.js").read_text(encoding="utf-8")
+        cron_markets = dict(re.findall(r'"([^"]+)":\s*"(tw|us)"', worker_js))
+
+        self.assertEqual(wrangler["triggers"]["crons"], [TW_CRON, US_CRON])
+        self.assertEqual(cron_markets, {TW_CRON: "tw", US_CRON: "us"})
+        self.assertEqual(wrangler["vars"]["GITHUB_WORKFLOW"], WORKFLOW_PATH.name)
+        self.assertIn('inputs: { mode: "full", markets: market }', worker_js)
 
 
 if __name__ == "__main__":

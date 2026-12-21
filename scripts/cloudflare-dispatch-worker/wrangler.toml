@@ -1,0 +1,14 @@
+name = "dsa-dispatch"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+GITHUB_REPO = "daniellllin/daily_stock_analysis"
+GITHUB_WORKFLOW = "00-daily-analysis.yml"
+GITHUB_REF = "main"
+
+# UTC. Keep in sync with CRON_MARKETS in worker.js.
+[triggers]
+crons = ["23 9 * * 1-5", "23 22 * * 1-5"]
+
+# Secret (not stored here):  npx wrangler secret put GITHUB_TOKEN
