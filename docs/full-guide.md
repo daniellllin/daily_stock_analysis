@@ -937,8 +937,8 @@ schedule:
 
 GitHub `schedule` 在高峰期常延迟数小时。`scripts/cloudflare-dispatch-worker/` 提供一个 Cloudflare Worker：其 Cron Triggers（UTC `23 9 * * 1-5` → `tw`，`23 22 * * 1-5` → `us`）准时调用 GitHub `workflow_dispatch`，传入 `markets=tw|us`（`mode=full`，仍执行交易日检查）。
 
-1. GitHub 建立 fine-grained personal access token：仅授权本仓库，权限 **Actions: Read and write**。
-2. Cloudflare 部署 Worker：`cd scripts/cloudflare-dispatch-worker && npx wrangler deploy`，再 `npx wrangler secret put GITHUB_TOKEN`；或在 Dashboard 新建 Worker 贴上 `worker.js`，在 Settings 中添加 Secret `GITHUB_TOKEN` 与两条 Cron Trigger。
+1. 建立 GitHub App（Settings → Developer settings → GitHub Apps）：关闭 Webhook，Repository permissions 仅 **Actions: Read and write**；生成 private key（`.pem`），并只安装到本仓库。Worker 每次运行用私钥签 JWT 换取 1 小时有效的 installation token，私钥不过期，无需续期。
+2. Cloudflare 部署 Worker：`cd scripts/cloudflare-dispatch-worker && npx wrangler deploy`，再 `npx wrangler secret put GITHUB_APP_ID` 与 `npx wrangler secret put GITHUB_APP_PRIVATE_KEY`（`.pem` 全文）；或在 Dashboard 新建 Worker 贴上 `worker.js`，在 Settings 中添加这两个 Secret 与两条 Cron Trigger。
 3. 确认 Worker 触发的运行正常后，删除 workflow 中的 `schedule`，避免同一时段运行两次。
 
 修改时间时需同步 `wrangler.toml`、`worker.js` 的 `CRON_MARKETS` 与 workflow 中的 cron 判断。手动运行时 `markets` 默认 `all`（分析全部 `STOCK_LIST`）。

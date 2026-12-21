@@ -879,8 +879,8 @@ Each cron sets `ANALYSIS_MARKETS` (`tw` / `us`) and `MARKET_REVIEW_REGION` via `
 
 GitHub `schedule` runs are often delayed by hours at peak times. `scripts/cloudflare-dispatch-worker/` contains a Cloudflare Worker whose Cron Triggers (UTC `23 9 * * 1-5` → `tw`, `23 22 * * 1-5` → `us`) call GitHub `workflow_dispatch` on time with `markets=tw|us` (`mode=full`; the trading-day check still applies).
 
-1. Create a GitHub fine-grained personal access token for this repository only, with **Actions: Read and write**.
-2. Deploy the Worker: `cd scripts/cloudflare-dispatch-worker && npx wrangler deploy`, then `npx wrangler secret put GITHUB_TOKEN`; or create a Worker in the dashboard, paste `worker.js`, and add the `GITHUB_TOKEN` secret and both Cron Triggers under Settings.
+1. Create a GitHub App (Settings → Developer settings → GitHub Apps): webhook off, Repository permissions **Actions: Read and write** only; generate a private key (`.pem`) and install the App on this repository only. Each run signs a JWT with the key and exchanges it for a 1-hour installation token, so nothing expires or needs renewal.
+2. Deploy the Worker: `cd scripts/cloudflare-dispatch-worker && npx wrangler deploy`, then `npx wrangler secret put GITHUB_APP_ID` and `npx wrangler secret put GITHUB_APP_PRIVATE_KEY` (full `.pem` content); or create a Worker in the dashboard, paste `worker.js`, and add both secrets and both Cron Triggers under Settings.
 3. Once Worker-triggered runs look right, remove the workflow `schedule` so each slot does not run twice.
 
 When changing times, keep `wrangler.toml`, `CRON_MARKETS` in `worker.js`, and the workflow cron checks in sync. Manual runs default to `markets=all` (whole `STOCK_LIST`).
