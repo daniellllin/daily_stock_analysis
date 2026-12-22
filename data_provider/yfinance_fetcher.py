@@ -36,6 +36,7 @@ from .base import BaseFetcher, DataFetchError, STANDARD_COLUMNS, _is_hk_market, 
 from .realtime_types import UnifiedRealtimeQuote, RealtimeSource
 from .us_index_mapping import get_us_index_yf_symbol, get_us_stock_yf_symbol, is_us_stock_code
 from .yfinance_fundamental_adapter import _safe_float
+from .tw_stock_names import get_tw_chinese_name
 from src.services.market_symbol_utils import get_suffix_market, is_suffix_market_symbol
 
 # 可选导入本地股票映射补丁，若缺失则使用空字典兜底
@@ -1004,6 +1005,9 @@ class YfinanceFetcher(BaseFetcher):
                     ),
                     '',
                 )
+                if self._is_tw_suffix_stock(stock_code):
+                    # Yahoo only has English names for TW symbols; prefer the TWSE/TPEx Chinese name.
+                    name = get_tw_chinese_name(stock_code) or name
                 if not name:
                     name = (
                         lookup_static_stock_name(quote_code, STOCK_NAME_MAP)
@@ -1112,6 +1116,12 @@ class YfinanceFetcher(BaseFetcher):
 
         from data_provider.base import is_stock_name_prefetch_active
         from src.core.stock_execution_context import is_current_stock_cancelled
+
+        if allow_network and self._is_tw_suffix_stock(lookup_code) and not is_stock_name_prefetch_active():
+            tw_name = get_tw_chinese_name(lookup_code)
+            if tw_name:
+                self._stock_name_cache[cache_key] = tw_name
+                return tw_name
 
         if not allow_network or is_stock_name_prefetch_active() or is_current_stock_cancelled():
             return None

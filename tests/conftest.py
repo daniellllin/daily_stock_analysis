@@ -249,3 +249,20 @@ class _ThreadlessTestClient:
 
 fastapi.testclient.TestClient = _ThreadlessTestClient
 starlette.testclient.TestClient = _ThreadlessTestClient
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _offline_tw_stock_names(request, monkeypatch):
+    """Keep TWSE/TPEx name lookups offline so TW tests do not depend on live data."""
+    if request.node.get_closest_marker("network"):
+        yield
+        return
+    from data_provider import tw_stock_names
+
+    tw_stock_names._reset_cache_for_tests()
+    monkeypatch.setattr(tw_stock_names, "_load", lambda board: {})
+    yield
+    tw_stock_names._reset_cache_for_tests()
