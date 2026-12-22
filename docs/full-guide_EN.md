@@ -205,7 +205,7 @@ To get started quickly, you need at minimum:
 
 ### 5. Done!
 
-Default schedule: Taiwan stocks every weekday at **17:23 (Taipei time)**, US stocks Tuesday to Saturday at **06:23 (Taipei time)** (see "GitHub Actions Schedule" below).
+Default schedule: Taiwan stocks every weekday at **17:23 (Taipei time)**, US stocks Tuesday to Saturday at **06:23 (Taipei time)** (triggered on time by a Cloudflare Worker, see "GitHub Actions Schedule" below).
 
 ---
 
@@ -862,38 +862,23 @@ The `--stocks` override, per-run reload in scheduled mode, skipping stock analys
 
 ## Scheduled Task Configuration
 
-### GitHub Actions Schedule
+### GitHub Actions Schedule (triggered by Cloudflare Workers)
 
-Edit `.github/workflows/00-daily-analysis.yml`:
+`.github/workflows/00-daily-analysis.yml` does not use GitHub `schedule` (it is often hours late at peak times, which can push the Taiwan run to the next day and get it skipped as a closed market). Scheduling is handled by the Cloudflare Worker in `scripts/cloudflare-dispatch-worker/`: its Cron Triggers call GitHub `workflow_dispatch` on time with `markets=tw|us` (`mode=full`; the trading-day check still applies).
 
-```yaml
-schedule:
-  # UTC time, Beijing time = UTC + 8
-  - cron: '23 9 * * 1-5'    # Taiwan stocks: Mon-Fri 17:23 (Taipei)
-  - cron: '23 22 * * 1-5'   # US stocks: Tue-Sat 06:23 (Taipei), after the US close
-```
+| Cloudflare cron (UTC) | Taipei time | `markets` |
+|---|---|---|
+| `23 9 * * MON-FRI` | Mon-Fri 17:23 (after the TW close) | `tw` |
+| `23 22 * * MON-FRI` | Tue-Sat 06:23 (after the US close) | `us` |
 
-Each cron sets `ANALYSIS_MARKETS` (`tw` / `us`) and `MARKET_REVIEW_REGION` via `github.event.schedule`, so each run only analyzes the matching `STOCK_LIST` stocks; manual runs (`workflow_dispatch`) analyze everything with market review `tw,us`. Keep the cron strings and those two checks in sync. `ANALYSIS_MARKETS` also works in a local `.env` (comma-separated, empty = all) and filters the stock list of the run, including `--stocks`.
+Cloudflare cron counts 1 = Sunday, so use `MON-FRI`, not `1-5`. The `markets` input sets both `ANALYSIS_MARKETS` and `MARKET_REVIEW_REGION`, so each slot only analyzes the matching `STOCK_LIST` stocks; manual runs default to `markets=all` (whole `STOCK_LIST`, with `ANALYSIS_MARKETS` / `MARKET_REVIEW_REGION` taken from repository variables and market review defaulting to `tw,us`). `ANALYSIS_MARKETS` also works in a local `.env` (comma-separated, empty = all) and filters the stock list of the run, including `--stocks`.
 
-#### On-time triggering with Cloudflare Workers (optional)
-
-GitHub `schedule` runs are often delayed by hours at peak times. `scripts/cloudflare-dispatch-worker/` contains a Cloudflare Worker whose Cron Triggers (UTC `23 9 * * MON-FRI` → `tw`, `23 22 * * MON-FRI` → `us`; Cloudflare cron counts 1 = Sunday, so use `MON-FRI`, not `1-5`) call GitHub `workflow_dispatch` on time with `markets=tw|us` (`mode=full`; the trading-day check still applies).
+Setup:
 
 1. Create a GitHub App (Settings → Developer settings → GitHub Apps): webhook off, Repository permissions **Actions: Read and write** only; generate a private key (`.pem`) and install the App on this repository only. Each run signs a JWT with the key and exchanges it for a 1-hour installation token, so nothing expires or needs renewal.
-2. Deploy the Worker: `cd scripts/cloudflare-dispatch-worker && npx wrangler deploy`, then `npx wrangler secret put GITHUB_APP_ID` and `npx wrangler secret put GITHUB_APP_PRIVATE_KEY` (full `.pem` content); or create a Worker in the dashboard, paste `worker.js`, and add both secrets and both Cron Triggers under Settings.
-3. Once Worker-triggered runs look right, remove the workflow `schedule` so each slot does not run twice.
+2. Deploy the Worker: `cd scripts/cloudflare-dispatch-worker && npx wrangler deploy`, then `npx wrangler secret put GITHUB_APP_ID` and `npx wrangler secret put GITHUB_APP_PRIVATE_KEY` (full `.pem` content); or create a Worker in the dashboard, paste `worker.js`, and add both secrets (type Secret, not plaintext variable) and both Cron Triggers under Settings.
 
-When changing times, keep `wrangler.toml`, `CRON_MARKETS` in `worker.js`, and the workflow cron checks in sync. Manual runs default to `markets=all` (whole `STOCK_LIST`).
-
-Common time reference:
-
-| Beijing Time | UTC cron expression |
-|---------|----------------|
-| 09:30 | `'30 1 * * 1-5'` |
-| 12:00 | `'0 4 * * 1-5'` |
-| 15:00 | `'0 7 * * 1-5'` |
-| 18:00 | `'0 10 * * 1-5'` |
-| 21:00 | `'0 13 * * 1-5'` |
+Without the Worker nothing runs automatically; trigger runs manually. When changing times, keep `wrangler.toml` and `CRON_MARKETS` in `worker.js` in sync. To go back to GitHub's native timer, add a `schedule` under the workflow `on:` and set the `ANALYSIS_MARKETS` repository variable for it (expect delays).
 
 ### Local Scheduled Tasks
 
