@@ -20,8 +20,6 @@ from src.config import Config
 ROOT_DIR = Path(__file__).resolve().parent.parent
 WORKFLOW_PATH = ROOT_DIR / ".github/workflows/00-daily-analysis.yml"
 WORKER_DIR = ROOT_DIR / "scripts/cloudflare-dispatch-worker"
-TW_CRON = "23 9 * * 1-5"
-US_CRON = "23 22 * * 1-5"
 # Cloudflare cron counts 1 = Sunday, so the Worker uses day names instead of 1-5.
 CF_TW_CRON = "23 9 * * MON-FRI"
 CF_US_CRON = "23 22 * * MON-FRI"
@@ -71,18 +69,14 @@ class DailyWorkflowMarketSplitTestCase(unittest.TestCase):
         steps = self.workflow["jobs"]["analyze"]["steps"]
         self.env = next(step for step in steps if step.get("name") == "执行股票分析")["env"]
 
-    def test_schedule_has_tw_and_us_crons(self) -> None:
+    def test_no_github_schedule_trigger(self) -> None:
+        # Scheduling lives in the Cloudflare Worker; GitHub schedule runs hours late.
         triggers = self.workflow.get("on", self.workflow.get(True))
-        crons = [item["cron"] for item in triggers["schedule"]]
-        self.assertEqual(crons, [TW_CRON, US_CRON])
-
-    def test_each_cron_maps_to_its_market(self) -> None:
+        self.assertNotIn("schedule", triggers)
         for key in ("ANALYSIS_MARKETS", "MARKET_REVIEW_REGION"):
-            expr = self.env[key]
-            self.assertIn(f"github.event.schedule == '{TW_CRON}' && 'tw'", expr, key)
-            self.assertIn(f"github.event.schedule == '{US_CRON}' && 'us'", expr, key)
+            self.assertNotIn("github.event.schedule", self.env[key], key)
 
-    def test_dispatch_input_markets_overrides_schedule(self) -> None:
+    def test_dispatch_input_markets_selects_market(self) -> None:
         triggers = self.workflow.get("on", self.workflow.get(True))
         markets_input = triggers["workflow_dispatch"]["inputs"]["markets"]
         self.assertEqual(markets_input["options"], ["all", "tw", "us"])
@@ -106,9 +100,6 @@ class DispatchWorkerContractTestCase(unittest.TestCase):
 
         self.assertEqual(wrangler["triggers"]["crons"], [CF_TW_CRON, CF_US_CRON])
         self.assertEqual(cron_markets, {CF_TW_CRON.lower(): "tw", CF_US_CRON.lower(): "us"})
-        # Same UTC minute/hour as the GitHub schedule it replaces.
-        self.assertEqual(CF_TW_CRON.split()[:2], TW_CRON.split()[:2])
-        self.assertEqual(CF_US_CRON.split()[:2], US_CRON.split()[:2])
         self.assertNotRegex(" ".join(wrangler["triggers"]["crons"]), r"\* \d-\d")
         self.assertEqual(wrangler["vars"]["GITHUB_WORKFLOW"], WORKFLOW_PATH.name)
         self.assertIn('inputs: { mode: "full", markets: market }', worker_js)

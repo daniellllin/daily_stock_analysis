@@ -1,12 +1,10 @@
 name: 每日股票分析
 
 on:
-  # 定时触发：台股、美股分开执行（避开整点以减少 GitHub 排程延迟）
-  # 改 cron 时须同步修改下方 ANALYSIS_MARKETS / MARKET_REVIEW_REGION 中的同一字串
-  schedule:
-    - cron: '23 9 * * 1-5'     # 台股：周一到周五 UTC 09:23 = 台北 17:23（当日收盘后）
-    - cron: '23 22 * * 1-5'    # 美股：周一到周五 UTC 22:23 = 台北次日 06:23（美股收盘后）
-  
+  # 定时触发由 Cloudflare Worker（scripts/cloudflare-dispatch-worker）准点调用 workflow_dispatch：
+  # 台股 UTC 09:23 传 markets=tw，美股 UTC 22:23 传 markets=us。
+  # 未使用 GitHub schedule：其排程常延迟数小时，导致台股被当作休市跳过。
+
   # 手动触发
   workflow_dispatch:
     inputs:
@@ -468,8 +466,8 @@ jobs:
           # 避免直接写入 STOCK_LIST，保留同名 Environment variables 的 runner 环境值。
           STOCK_LIST_CONFIG: ${{ vars.STOCK_LIST || secrets.STOCK_LIST }}
           # 手动/Worker 触发按 inputs.markets，定时运行按 cron 只分析对应市场；否则分析全部 STOCK_LIST
-          ANALYSIS_MARKETS: ${{ (github.event.inputs.markets == 'tw' || github.event.inputs.markets == 'us') && github.event.inputs.markets || github.event.schedule == '23 9 * * 1-5' && 'tw' || github.event.schedule == '23 22 * * 1-5' && 'us' || vars.ANALYSIS_MARKETS || secrets.ANALYSIS_MARKETS || '' }}
-          MARKET_REVIEW_REGION: ${{ (github.event.inputs.markets == 'tw' || github.event.inputs.markets == 'us') && github.event.inputs.markets || github.event.schedule == '23 9 * * 1-5' && 'tw' || github.event.schedule == '23 22 * * 1-5' && 'us' || vars.MARKET_REVIEW_REGION || secrets.MARKET_REVIEW_REGION || 'tw,us' }}
+          ANALYSIS_MARKETS: ${{ (github.event.inputs.markets == 'tw' || github.event.inputs.markets == 'us') && github.event.inputs.markets || vars.ANALYSIS_MARKETS || secrets.ANALYSIS_MARKETS || '' }}
+          MARKET_REVIEW_REGION: ${{ (github.event.inputs.markets == 'tw' || github.event.inputs.markets == 'us') && github.event.inputs.markets || vars.MARKET_REVIEW_REGION || secrets.MARKET_REVIEW_REGION || 'tw,us' }}
           MARKET_REVIEW_COLOR_SCHEME: ${{ vars.MARKET_REVIEW_COLOR_SCHEME || secrets.MARKET_REVIEW_COLOR_SCHEME || 'green_up' }}
           
           # ==========================================

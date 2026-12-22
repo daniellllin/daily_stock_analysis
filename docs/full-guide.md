@@ -232,7 +232,7 @@ daily_stock_analysis/
 
 ### 5. 完成！
 
-默认台股每个工作日 **17:23（台北时间）**、美股周二到周六 **06:23（台北时间）** 分别自动执行（见下方「GitHub Actions 定时」）。
+默认台股每个工作日 **17:23（台北时间）**、美股周二到周六 **06:23（台北时间）** 分别自动执行（由 Cloudflare Worker 准时触发，见下方「GitHub Actions 定时」）。
 
 ---
 
@@ -920,38 +920,23 @@ python main.py --portfolio ibkr
 
 ## 定时任务配置
 
-### GitHub Actions 定时
+### GitHub Actions 定时（Cloudflare Workers 触发）
 
-编辑 `.github/workflows/00-daily-analysis.yml`:
+`.github/workflows/00-daily-analysis.yml` 不使用 GitHub `schedule`（高峰期常延迟数小时，台股可能被延到隔日而被当作休市跳过）。定时由 `scripts/cloudflare-dispatch-worker/` 的 Cloudflare Worker 负责：其 Cron Triggers 准时调用 GitHub `workflow_dispatch`，传入 `markets=tw|us`（`mode=full`，仍执行交易日检查）。
 
-```yaml
-schedule:
-  # UTC 时间，北京/台北时间 = UTC + 8
-  - cron: '23 9 * * 1-5'    # 台股：周一到周五 17:23（台北）
-  - cron: '23 22 * * 1-5'   # 美股：周二到周六 06:23（台北），对应美股收盘后
-```
+| Cloudflare Cron（UTC） | 台北时间 | `markets` |
+|---|---|---|
+| `23 9 * * MON-FRI` | 周一到周五 17:23（台股收盘后） | `tw` |
+| `23 22 * * MON-FRI` | 周二到周六 06:23（美股收盘后） | `us` |
 
-两个 cron 分别通过 `github.event.schedule` 设置 `ANALYSIS_MARKETS`（`tw` / `us`）与 `MARKET_REVIEW_REGION`，每个时段只分析 `STOCK_LIST` 中对应市场的股票；手动运行（`workflow_dispatch`）分析全部股票，大盘复盘默认 `tw,us`。修改 cron 字串时须同步修改这两处判断。`ANALYSIS_MARKETS` 也可在本地 `.env` 使用（逗号分隔，留空=全部），它会过滤本次运行拿到的股票列表（含 `--stocks`）。
+Cloudflare cron 的星期 1 = 周日，务必使用 `MON-FRI` 而非 `1-5`。`markets` 输入同时设置 `ANALYSIS_MARKETS` 与 `MARKET_REVIEW_REGION`，每个时段只分析 `STOCK_LIST` 中对应市场的股票；手动运行时 `markets` 默认 `all`（分析全部股票，`ANALYSIS_MARKETS` / `MARKET_REVIEW_REGION` 取仓库变量，大盘复盘默认 `tw,us`）。`ANALYSIS_MARKETS` 也可在本地 `.env` 使用（逗号分隔，留空=全部），它会过滤本次运行拿到的股票列表（含 `--stocks`）。
 
-#### 用 Cloudflare Workers 准时触发（可选）
-
-GitHub `schedule` 在高峰期常延迟数小时。`scripts/cloudflare-dispatch-worker/` 提供一个 Cloudflare Worker：其 Cron Triggers（UTC `23 9 * * MON-FRI` → `tw`，`23 22 * * MON-FRI` → `us`；Cloudflare cron 的星期 1 = 周日，务必使用 `MON-FRI` 而非 `1-5`）准时调用 GitHub `workflow_dispatch`，传入 `markets=tw|us`（`mode=full`，仍执行交易日检查）。
+设置步骤：
 
 1. 建立 GitHub App（Settings → Developer settings → GitHub Apps）：关闭 Webhook，Repository permissions 仅 **Actions: Read and write**；生成 private key（`.pem`），并只安装到本仓库。Worker 每次运行用私钥签 JWT 换取 1 小时有效的 installation token，私钥不过期，无需续期。
-2. Cloudflare 部署 Worker：`cd scripts/cloudflare-dispatch-worker && npx wrangler deploy`，再 `npx wrangler secret put GITHUB_APP_ID` 与 `npx wrangler secret put GITHUB_APP_PRIVATE_KEY`（`.pem` 全文）；或在 Dashboard 新建 Worker 贴上 `worker.js`，在 Settings 中添加这两个 Secret 与两条 Cron Trigger。
-3. 确认 Worker 触发的运行正常后，删除 workflow 中的 `schedule`，避免同一时段运行两次。
+2. Cloudflare 部署 Worker：`cd scripts/cloudflare-dispatch-worker && npx wrangler deploy`，再 `npx wrangler secret put GITHUB_APP_ID` 与 `npx wrangler secret put GITHUB_APP_PRIVATE_KEY`（`.pem` 全文）；或在 Dashboard 新建 Worker 贴上 `worker.js`，在 Settings 中添加这两个 Secret（类型选「密钥」，不要用明文变量）与两条 Cron Trigger。
 
-修改时间时需同步 `wrangler.toml`、`worker.js` 的 `CRON_MARKETS` 与 workflow 中的 cron 判断。手动运行时 `markets` 默认 `all`（分析全部 `STOCK_LIST`）。
-
-常用时间对照：
-
-| 北京时间 | UTC cron 表达式 |
-|---------|----------------|
-| 09:30 | `'30 1 * * 1-5'` |
-| 12:00 | `'0 4 * * 1-5'` |
-| 15:00 | `'0 7 * * 1-5'` |
-| 18:00 | `'0 10 * * 1-5'` |
-| 21:00 | `'0 13 * * 1-5'` |
+未部署 Worker 时不会自动运行，只能手动触发。修改时间时需同步 `wrangler.toml` 与 `worker.js` 的 `CRON_MARKETS`。若要改回 GitHub 原生定时，可在 workflow 的 `on:` 下加入 `schedule`，并为对应运行设置 `ANALYSIS_MARKETS` 仓库变量（会有延迟）。
 
 #### GitHub Actions 非交易日手动运行（Issue #461 / #466）
 
