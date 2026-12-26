@@ -15,3 +15,12 @@ crons = ["23 9 * * MON-FRI", "23 22 * * MON-FRI"]
 # Secrets (not stored here): GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY (GitHub App .pem content)
 #   npx wrangler secret put GITHUB_APP_ID
 #   npx wrangler secret put GITHUB_APP_PRIVATE_KEY < your-app.private-key.pem
+
+# Optional watchlist editing (web picker at "/" + Telegram /list /add /del).
+# Needs the GitHub App permission "Variables: Read and write" and STOCK_LIST as a
+# Repository *variable* (not only a secret). Secrets:
+#   npx wrangler secret put PICKER_PASSWORD          # web login password
+#   npx wrangler secret put TELEGRAM_BOT_TOKEN
+#   npx wrangler secret put TELEGRAM_CHAT_ID
+#   npx wrangler secret put TELEGRAM_WEBHOOK_SECRET  # any random string (A-Z a-z 0-9 _ -)
+# Then log in to the Worker URL and open /setup-telegram once.

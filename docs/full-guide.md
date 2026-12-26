@@ -939,6 +939,22 @@ Cloudflare cron 的星期 1 = 周日，务必使用 `MON-FRI` 而非 `1-5`。`ma
 
 未部署 Worker 时不会自动运行，只能手动触发。修改时间时需同步 `wrangler.toml` 与 `worker.js` 的 `CRON_MARKETS`。若要改回 GitHub 原生定时，可在 workflow 的 `on:` 下加入 `schedule`，并为对应运行设置 `ANALYSIS_MARKETS` 仓库变量（会有延迟）。
 
+#### 用网页 / Telegram 管理自选股（可选）
+
+同一个 Worker 还提供自选股管理，改动直接写入 GitHub 的 `STOCK_LIST` 仓库变量，下一次定时分析生效：
+
+- **选股网页**：打开 Worker 网址（如 `https://dsa-dispatch.<子域>.workers.dev/`），用密码登录后可浏览全部台股（TWSE 上市 + TPEx 上柜，含 ETF）与美股（Nasdaq Trader 名单：NASDAQ / NYSE / AMEX），勾选增减或手动输入代号后保存。名单缓存 12 小时；取不到名单时仍可手动输入。
+- **Telegram 指令**：在接收报告的对话中发送 `/list`、`/add 2330 AAPL`（台股只打数字会自动判断 `.TW` / `.TWO`）、`/del 2330.TW`、`/help`。只接受 `TELEGRAM_CHAT_ID` 对话的指令，并校验 webhook secret header。
+
+启用步骤：
+
+1. 把 `STOCK_LIST` 从 Repository secrets 搬到 **Repository variables**（内容照抄，确认 Variable 生效后可删除 Secret）。workflow 优先读取 Variable；Worker 不会自动新建该 Variable，避免意外覆盖 Secret。
+2. GitHub App 增加 Repository permission **Variables: Read and write**，并在安装页面同意新权限。
+3. Worker 添加 Secret：`PICKER_PASSWORD`（网页登录密码，同时用于签名登录 Cookie，建议 16 位以上随机字符串）；需要 Telegram 指令时再加 `TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID`、`TELEGRAM_WEBHOOK_SECRET`（任意随机字符串，仅限 `A-Z a-z 0-9 _ -`）。
+4. 部署后登录网页，打开一次 `/setup-telegram` 注册 Telegram webhook。
+
+未设置 `PICKER_PASSWORD` 时网页关闭；未设置 Telegram 三项时 `/telegram` 返回 503。清单至少保留一档、最多 200 档。本地 WebUI 的自选股不会与该 Variable 同步。离线测试：`node --test scripts/cloudflare-dispatch-worker/worker.test.mjs`。
+
 #### GitHub Actions 非交易日手动运行（Issue #461 / #466）
 
 `00-daily-analysis.yml` 支持两种控制方式：
