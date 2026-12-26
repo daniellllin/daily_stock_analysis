@@ -881,6 +881,22 @@ Setup:
 
 Without the Worker nothing runs automatically; trigger runs manually. When changing times, keep `wrangler.toml` and `CRON_MARKETS` in `worker.js` in sync. To go back to GitHub's native timer, add a `schedule` under the workflow `on:` and set the `ANALYSIS_MARKETS` repository variable for it (expect delays).
 
+#### Manage the watchlist from a web page / Telegram (optional)
+
+The same Worker can edit the watchlist. Changes are written to the GitHub `STOCK_LIST` repository variable and apply from the next scheduled run:
+
+- **Web picker**: open the Worker URL (e.g. `https://dsa-dispatch.<subdomain>.workers.dev/`), log in with a password, browse all Taiwan stocks (TWSE listed + TPEx OTC, ETFs included) and US stocks (Nasdaq Trader directory: NASDAQ / NYSE / AMEX), tick to add or remove, or type codes manually, then save. Lists are cached for 12 hours; manual entry still works if a list cannot be loaded.
+- **Telegram commands** in the chat that receives reports: `/list`, `/add 2330 AAPL` (bare Taiwan digits resolve to `.TW` / `.TWO` automatically), `/del 2330.TW`, `/help`. Only the `TELEGRAM_CHAT_ID` chat is accepted, and the webhook secret header is verified.
+
+Enable it:
+
+1. Move `STOCK_LIST` from Repository secrets to **Repository variables** (same content; delete the secret once the variable works). The workflow reads the variable first; the Worker never creates it, so it cannot accidentally shadow the secret.
+2. Add the GitHub App repository permission **Variables: Read and write** and accept it on the installation page.
+3. Add Worker secrets: `PICKER_PASSWORD` (web login password, also signs the session cookie; use a random 16+ character string); for Telegram also `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET` (any random string of `A-Z a-z 0-9 _ -`).
+4. After deploying, log in and open `/setup-telegram` once to register the Telegram webhook.
+
+Without `PICKER_PASSWORD` the web page is disabled; without the three Telegram secrets `/telegram` returns 503. The list must keep 1 to 200 stocks. The local WebUI watchlist is not synced with this variable. Offline tests: `node --test scripts/cloudflare-dispatch-worker/worker.test.mjs`.
+
 ### Local Scheduled Tasks
 
 ```bash

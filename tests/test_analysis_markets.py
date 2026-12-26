@@ -2,6 +2,8 @@
 """ANALYSIS_MARKETS filters the watchlist by market; the daily workflow splits TW / US runs."""
 
 import os
+import shutil
+import subprocess
 import re
 import sys
 import tomllib
@@ -107,3 +109,19 @@ class DispatchWorkerContractTestCase(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DispatchWorkerNodeTestCase(unittest.TestCase):
+    """Run the Worker's own offline node:test suite (watchlist, Telegram, login)."""
+
+    def test_worker_node_suite(self) -> None:
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        result = subprocess.run(
+            [node, "--test", str(WORKER_DIR / "worker.test.mjs")],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout[-4000:] + result.stderr[-2000:])
