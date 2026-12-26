@@ -2,6 +2,7 @@ import type React from 'react';
 import { Languages } from 'lucide-react';
 import { useUiLanguage } from '../../contexts/UiLanguageContext';
 import { cn } from '../../utils/cn';
+import { ChineseScriptToggle } from './ChineseScriptToggle';
 
 type UiLanguageToggleVariant = 'default' | 'nav' | 'rail';
 
@@ -31,7 +32,13 @@ export const UiLanguageToggle: React.FC<UiLanguageToggleProps> = ({
   const label = language === 'zh' ? t('language.uiLanguage') : t('language.current');
 
   return (
-    <div className={cn('relative', isRailVariant ? 'w-full' : '', wrapperClassName)}>
+    <div
+      className={cn(
+        'relative',
+        isRailVariant || isNavVariant ? 'flex w-full flex-col gap-1.5' : 'flex items-center gap-2',
+        wrapperClassName
+      )}
+    >
       <button
         type="button"
         onClick={() => setLanguage(nextLanguage)}
@@ -58,6 +65,12 @@ export const UiLanguageToggle: React.FC<UiLanguageToggleProps> = ({
           <span className="hidden sm:inline">{label}</span>
         )}
       </button>
+      <ChineseScriptToggle
+        variant={variant}
+        collapsed={collapsed}
+        triggerClassName={triggerClassName}
+        labelClassName={labelClassName}
+      />
     </div>
   );
 };

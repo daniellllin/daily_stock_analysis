@@ -137,6 +137,8 @@ const vendorChunkByPackage: Record<string, string> = {
   'react-router': 'vendor-router',
   'react-router-dom': 'vendor-router',
   motion: 'vendor-motion',
+  // Simplified-to-Traditional dictionary: loaded only when the Traditional UI is chosen.
+  'opencc-js': 'vendor-opencc',
   'framer-motion': 'vendor-motion',
   'motion-dom': 'vendor-motion',
   'motion-utils': 'vendor-motion',

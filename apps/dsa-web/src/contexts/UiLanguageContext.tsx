@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRe
 import { formatUiText, UI_TEXT, type UiLanguage, type UiTextKey, type UiTextParams } from '../i18n/uiText';
 import { registerActiveTabUiLanguage, resolveActiveUiLanguage, unregisterActiveTabUiLanguage } from '../utils/format';
 import { getRuntimeInitialLanguage, getUiLanguageStorage, persistUiLanguage } from '../utils/uiLanguage';
+import { getChineseScript } from '../utils/chineseScript';
 
 type UiLanguageContextValue = {
   language: UiLanguage;
@@ -49,7 +50,7 @@ export const UiLanguageProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   useLayoutEffect(() => {
     registerActiveTabUiLanguage(providerId, language);
     if (typeof document !== 'undefined') {
-      document.documentElement.lang = language === 'en' ? 'en' : 'zh-CN';
+      document.documentElement.lang = language === 'en' ? 'en' : getChineseScript() === 'hant' ? 'zh-TW' : 'zh-CN';
     }
   }, [language, providerId]);
 
