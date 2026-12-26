@@ -562,3 +562,32 @@ describe('searchStocks', () => {
     });
   });
 });
+
+describe('searchStocks Taiwan rows', () => {
+  const item = (canonicalCode: string, nameZh: string, market: StockIndexItem['market'], aliases: string[] = []): StockIndexItem => ({
+    canonicalCode,
+    displayCode: canonicalCode,
+    nameZh,
+    aliases,
+    market,
+    assetType: 'stock',
+    active: true,
+    popularity: 100,
+  });
+  const index = [
+    item('002330.SZ', '得利斯', 'CN'),
+    item('02330.HK', '中国上城', 'HK'),
+    item('012330.KS', '现代摩比斯', 'KR'),
+    item('2330.TW', '台積電', 'TW', ['2330']),
+  ];
+
+  test('a bare Taiwan code suggests the .TW listing first', () => {
+    const [first] = searchStocks('2330', index);
+    expect(first.canonicalCode).toBe('2330.TW');
+    expect(first.market).toBe('TW');
+  });
+
+  test('a Traditional Chinese name finds the Taiwan listing', () => {
+    expect(searchStocks('台積電', index)[0].canonicalCode).toBe('2330.TW');
+  });
+});
