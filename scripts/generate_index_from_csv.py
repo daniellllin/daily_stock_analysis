@@ -115,6 +115,7 @@ def load_tushare_data(data_dir: Path) -> List[Dict[str, Any]]:
         'US': data_dir / 'stock_list_us.csv',
         'JP': _csv_path('stock_list_jp.csv'),
         'KR': _csv_path('stock_list_kr.csv'),
+        'TW': _csv_path('stock_list_tw.csv'),
     }
 
     for market_name, csv_file in market_files.items():
@@ -320,7 +321,7 @@ def extract_symbol_from_ts_code(ts_code: str, market: str) -> Optional[str]:
     if not ts_code:
         return None
 
-    if market in {'US', 'JP', 'KR'}:
+    if market in {'US', 'JP', 'KR', 'TW'}:
         # 美股常见 class/share 后缀、日韩 Yahoo 后缀都是代码身份的一部分。
         return ts_code
 
@@ -432,7 +433,7 @@ def determine_market(ts_code: str) -> str:
         ts_code: Trading code (e.g., 000001.SZ, AAPL, BRK.B, 7203.T, 005930.KS)
 
     Returns:
-        Market code (CN, HK, US, BSE, JP, KR)
+        Market code (CN, HK, US, BSE, JP, KR, TW)
     """
     if '.' in ts_code:
         # 有后缀的情况
@@ -448,6 +449,8 @@ def determine_market(ts_code: str) -> str:
             return 'JP'
         elif suffix in ['KS', 'KQ']:
             return 'KR'
+        elif suffix in ['TW', 'TWO']:
+            return 'TW'
         # 有后缀但不是中国市场后缀，检查是否为美股
         # 美股可能有点号后缀（如 BRK.B, GOOG.A, AAPL.U）
         prefix = ts_code.split('.')[0]
@@ -970,6 +973,35 @@ def run_index_only(output_path: Path, *, test: bool = False) -> List[List[Any]]:
     return merged
 
 
+_TW_SEED_PATH = Path(__file__).parent / "stock_index_seeds" / "stock_list_tw.csv"
+
+
+def run_tw_only(output_path: Path, *, test: bool = False, seed_path: Optional[Path] = None) -> List[List[Any]]:
+    """Replace the TW rows of the existing compressed JSON with the TW seed.
+
+    Other markets keep their rows and order, so the TW list can be refreshed
+    without the Tushare CSVs the full rebuild needs.
+    """
+    path = seed_path or _TW_SEED_PATH
+    stocks: List[Dict[str, Any]] = []
+    with open(path, 'r', encoding='utf-8-sig') as f:
+        for row in csv.DictReader(f):
+            parsed = parse_stock_row(row, 'TW')
+            if parsed and parsed['market'] == 'TW':
+                stocks.append(parsed)
+    if not stocks:
+        raise ValueError(f"no TW rows in seed: {path}")
+
+    existing = _load_existing_payload(output_path)
+    validate_stock_index_payload(existing, min_items=0)
+    kept = [item for item in existing if not (len(item) > 6 and item[6] == 'TW')]
+    merged = kept + compress_index(build_stock_index(stocks))
+    validate_stock_index_payload(merged)
+    if not test:
+        _atomic_write_json(output_path, merged)
+    return merged
+
+
 def main():
     """主函数"""
     parser = argparse.ArgumentParser(description='从 CSV 生成股票自动补全索引')
@@ -983,6 +1015,11 @@ def main():
         '--index-only',
         action='store_true',
         help='仅合并指数注册表 seed 到现有压缩 JSON，不重建股票索引'
+    )
+    parser.add_argument(
+        '--tw-only',
+        action='store_true',
+        help='仅用 stock_list_tw.csv 替换现有压缩 JSON 中的台股条目，不重建其他市场'
     )
     parser.add_argument(
         '--test', '-t',
@@ -1003,6 +1040,12 @@ def main():
         Path(__file__).parent.parent / "apps" / "dsa-web" / "public" / "stocks.index.json"
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    if args.tw_only:
+        merged = run_tw_only(output_path, test=args.test)
+        tw_rows = sum(1 for item in merged if len(item) > 6 and item[6] == 'TW')
+        print(f"TW rows: {tw_rows}; total rows: {len(merged)}" + (" (test mode, not written)" if args.test else ""))
+        return 0
 
     # --index-only: 只合并指数 seed，不重建股票索引。
     if args.index_only:
