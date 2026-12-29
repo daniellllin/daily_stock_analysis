@@ -43,6 +43,16 @@ describe('traditionalDom', () => {
     expect(node.textContent).toBe('回測結果');
   });
 
+  it('converts the document title, including titles pages set later', async () => {
+    document.title = '每日选股分析 - DSA';
+    await startTraditionalConversion(document.body);
+    expect(document.title).toBe('每日選股分析 - DSA');
+
+    document.title = '系统设置 - DSA';
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(document.title).toBe('系統設定 - DSA');
+  });
+
   it('defaults to Traditional only for Traditional Chinese locales', () => {
     expect(resolveInitialChineseScript({ navigatorLike: { language: 'zh-TW', languages: ['zh-TW'] } })).toBe('hant');
     expect(resolveInitialChineseScript({ navigatorLike: { language: 'zh-CN', languages: ['zh-CN'] } })).toBe('hans');
