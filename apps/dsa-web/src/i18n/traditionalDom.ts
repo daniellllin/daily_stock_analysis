@@ -17,6 +17,7 @@ const PHRASE_FIXES: ReadonlyArray<[string, string]> = [
 
 let converterPromise: Promise<Convert> | null = null;
 let observer: MutationObserver | null = null;
+let titleObserver: MutationObserver | null = null;
 
 export function loadTraditionalConverter(): Promise<Convert> {
   if (!converterPromise) {
@@ -99,6 +100,25 @@ export function convertTree(root: Node, convert: Convert): void {
   }
 }
 
+function convertDocumentTitle(convert: Convert): void {
+  const value = document.title;
+  if (!value || !CJK.test(value)) {
+    return;
+  }
+  const converted = convert(value);
+  if (converted !== value) {
+    document.title = converted;
+  }
+}
+
+// Pages set document.title from Simplified copy; the <title> lives in <head>, outside the body
+// observer, so watch it separately to keep the browser tab and home-screen name Traditional.
+function observeDocumentTitle(convert: Convert): void {
+  convertDocumentTitle(convert);
+  titleObserver = new MutationObserver(() => convertDocumentTitle(convert));
+  titleObserver.observe(document.head, { subtree: true, childList: true, characterData: true });
+}
+
 export async function startTraditionalConversion(root: HTMLElement = document.body): Promise<void> {
   const convert = await loadTraditionalConverter();
   if (observer) {
@@ -108,6 +128,7 @@ export async function startTraditionalConversion(root: HTMLElement = document.bo
     document.documentElement.lang = 'zh-TW';
   }
   convertTree(root, convert);
+  observeDocumentTitle(convert);
   observer = new MutationObserver((mutations) => {
     for (const mutation of mutations) {
       if (mutation.type === 'characterData') {
@@ -131,4 +152,6 @@ export async function startTraditionalConversion(root: HTMLElement = document.bo
 export function stopTraditionalConversion(): void {
   observer?.disconnect();
   observer = null;
+  titleObserver?.disconnect();
+  titleObserver = null;
 }
