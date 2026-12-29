@@ -219,11 +219,11 @@ Local checkout: `codex plugin marketplace add /path/to/daily_stock_analysis`. Be
 
 ```markdown
 🎯 2026-02-08 Decision Dashboard
-Analyzed 3 stocks | 🟢 Buy:0 🟡 Watch:2 🔴 Sell:1
+Analyzed 3 stocks | ⚪Watch:2 🔴Sell:1
 
 📊 Summary
-🟡 000657: Watch | Score 65 | Bullish
-🟡 600105: Watch | Score 48 | Range-bound
+⚪ 000657: Watch | Score 65 | Bullish
+⚪ 600105: Watch | Score 48 | Range-bound
 🔴 300260: Sell | Score 35 | Bearish
 
 🚨 Risk Alerts:

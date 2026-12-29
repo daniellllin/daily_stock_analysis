@@ -41,6 +41,8 @@ from src.notification_noise import (
 )
 from src.market_context import detect_market
 from src.report_language import (
+    format_signal_level_counts,
+    summarize_signal_levels,
     get_localized_stock_name,
     get_market_group_label,
     get_report_labels,
@@ -61,7 +63,6 @@ from src.report_language import (
 )
 from src.schemas.decision_action import (
     display_action_fields_for_result,
-    display_decision_type_for_result,
     display_operation_advice_for_result,
 )
 from bot.models import BotMessage
@@ -1043,7 +1044,6 @@ class NotificationService(
         # 按市场分组（STOCK_LIST 顺序），组内按评分排序（高分在前）
         sorted_results = self._sort_results_for_report(results)
 
-        buy_count, sell_count, hold_count = self._count_display_decisions(results, report_language)
         avg_score = sum(r.sentiment_score for r in results) / len(results) if results else 0
 
         report_lines.extend([
@@ -1051,9 +1051,10 @@ class NotificationService(
             "",
             "| 指标 | 数值 |",
             "|------|------|",
-            f"| 🟢 {labels['buy_label']} | **{buy_count}** {labels['stock_unit_compact']} |",
-            f"| 🟡 {labels['watch_label']} | **{hold_count}** {labels['stock_unit_compact']} |",
-            f"| 🔴 {labels['sell_label']} | **{sell_count}** {labels['stock_unit_compact']} |",
+            *[
+                f"| {emoji} {text} | **{count}** {labels['stock_unit_compact']} |"
+                for emoji, text, count in self._signal_level_rows(results)
+            ],
             f"| 📈 {labels['avg_score_label']} | **{avg_score:.1f}** |",
             "",
             "---",
@@ -1316,20 +1317,20 @@ class NotificationService(
             report_language=report_language or self._get_report_language(result),
         )
 
-    def _count_display_decisions(
-        self,
-        results: List[AnalysisResult],
-        report_language: Optional[str] = None,
-    ) -> Tuple[int, int, int]:
-        language = report_language or self._get_report_language(results)
-        buckets = [
-            display_decision_type_for_result(result, report_language=language)
-            for result in results
-        ]
-        buy_count = sum(1 for bucket in buckets if bucket == "buy")
-        sell_count = sum(1 for bucket in buckets if bucket == "sell")
-        hold_count = len(buckets) - buy_count - sell_count
-        return buy_count, sell_count, hold_count
+    def _signal_level_rows(self, results: List[AnalysisResult]) -> List[Tuple[str, str, int]]:
+        signals = []
+        for result in results:
+            text, emoji, _ = self._get_signal_level(result)
+            signals.append((emoji, text))
+        return summarize_signal_levels(signals)
+
+    def _signal_level_counts_text(self, results: List[AnalysisResult], *, with_text: bool = True) -> str:
+        """Header counts using the same emoji/label as each stock's summary line."""
+        signals = []
+        for result in results:
+            text, emoji, _ = self._get_signal_level(result)
+            signals.append((emoji, text))
+        return format_signal_level_counts(signals, with_text=with_text)
 
     def _get_signal_level(self, result: AnalysisResult) -> tuple:
         """Get display text and signal metadata from the resolved action."""
@@ -1425,13 +1426,12 @@ class NotificationService(
         sorted_results = self._sort_results_for_report(results)
         show_market_groups = len({detect_market(r.code) for r in sorted_results}) > 1
 
-        buy_count, sell_count, hold_count = self._count_display_decisions(results, report_language)
 
         report_lines = [
             f"# 🎯 {report_date} {labels['dashboard_title']}",
             "",
             f"> {labels['analyzed_prefix']} **{len(results)}** {labels['stock_unit']} | "
-            f"🟢{labels['buy_label']}:{buy_count} 🟡{labels['watch_label']}:{hold_count} 🔴{labels['sell_label']}:{sell_count}",
+            f"{self._signal_level_counts_text(results)}",
         ]
         self._append_market_status_line(report_lines, results, report_language)
 
@@ -1800,13 +1800,12 @@ class NotificationService(
         # 按评分排序
         sorted_results = self._sort_results_for_report(results)
 
-        buy_count, sell_count, hold_count = self._count_display_decisions(results, report_language)
 
         lines = [
             f"## 🎯 {report_date} {labels['dashboard_title']}",
             "",
             f"> {len(results)} {labels['stock_unit']} | "
-            f"🟢{labels['buy_label']}:{buy_count} 🟡{labels['watch_label']}:{hold_count} 🔴{labels['sell_label']}:{sell_count}",
+            f"{self._signal_level_counts_text(results)}",
         ]
         self._append_market_status_line(lines, results, report_language)
 
@@ -1981,14 +1980,13 @@ class NotificationService(
         # 按评分排序
         sorted_results = self._sort_results_for_report(results)
 
-        buy_count, sell_count, hold_count = self._count_display_decisions(results, report_language)
         avg_score = sum(r.sentiment_score for r in results) / len(results) if results else 0
 
         lines = [
             f"## 📅 {report_date} {labels['report_title']}",
             "",
             f"> {labels['analyzed_prefix']} **{len(results)}** {labels['stock_unit_compact']} | "
-            f"🟢{labels['buy_label']}:{buy_count} 🟡{labels['watch_label']}:{hold_count} 🔴{labels['sell_label']}:{sell_count} | "
+            f"{self._signal_level_counts_text(results)} | "
             f"{labels['avg_score_label']}:{avg_score:.0f}",
         ]
         self._append_market_status_line(lines, results, report_language)
@@ -2077,11 +2075,10 @@ class NotificationService(
         if not results:
             return f"# {report_date} {labels['brief_title']}\n\n{labels['no_results']}"
         sorted_results = self._sort_results_for_report(results)
-        buy_count, sell_count, hold_count = self._count_display_decisions(results, report_language)
         lines = [
             f"# {report_date} {labels['brief_title']}",
             "",
-            f"> {len(results)} {labels['stock_unit_compact']} | 🟢{buy_count} 🟡{hold_count} 🔴{sell_count}",
+            f"> {len(results)} {labels['stock_unit_compact']} | {self._signal_level_counts_text(results, with_text=False)}",
         ]
         self._append_market_status_line(lines, results, report_language)
         for r in sorted_results:

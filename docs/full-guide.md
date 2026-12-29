@@ -484,7 +484,8 @@ Flex Web Service token 只能下载预先配置的 Flex 报表，不能下单、
 > - 美股/港股：通过 yfinance 适配器返回 `valuation/growth/earnings/belong_boards`（来源 `info.sector`/`industry`），`institution/capital_flow/dragon_tiger/boards` 暂无对应数据源仍标记 `not_supported`；yfinance 不可用或字段缺失时整体降级回 `not_supported`，仍走 fail-open；
 > - 日股/韩股：当前仅走 Yfinance 基础路径获取日线与实时行情；`institution`、`capital_flow`、`dragon_tiger`、`boards` 等依赖 A 股专属源/离岸完整版的能力会降级为 `not_supported`（详见 [市场支持与边界](market-support.md)）；
 > - 台股：在美股/港股 offshore 基础路径之外，`institution` 区块额外展示三大法人原始买卖超净额（TWSE T86 / TPEx，默认开启、fail-open，取不到数据时维持 `not_supported`）；`capital_flow`、`dragon_tiger`、`boards` 仍为 `not_supported`；
-> - 台股名称：Yahoo 只提供英文名，台股（`.TW` / `.TWO`）改用证交所 / 柜买中心开放数据的中文简称（如「台積電」「大亞」），每次运行各抓一次名单；取不到时 fail-open 保留英文名。美股等其他市场名称不变。
+> - 台股名称：Yahoo 只提供英文名，台股（`.TW` / `.TWO`）改用证交所 / 柜买中心开放数据的中文简称（如「台積電」「大亞」），每次运行各抓一次名单；名单抓不到（如柜买中心超时）时改用内置股票索引 `stocks.index.json` 的中文名，两者都没有才保留英文名。美股等其他市场名称不变。
+> - 推送摘要头部：「🟢买入:1 ⚪观望:5 🟠减仓:2」按个股行相同的图标与动作计数（💚强烈买入 / 🟢买入 / 🟡持有 / ⚪观望 / 🟠减仓 / 🔴卖出），只显示出现的类别；减仓不再计入 🔴卖出。
 > - 台股搜索：Web 输入框的股票联想含上市 / 上柜股票与 ETF（`scripts/stock_index_seeds/stock_list_tw.csv`），输入 `2330` 或「台積電」即可选到 `2330.TW`。更新名单：`python scripts/fetch_tw_stock_list.py && python scripts/generate_index_from_csv.py --tw-only`（需能连 TWSE / TPEx）。
 > - 任何异常走 fail-open，仅记录错误，不影响技术面/新闻/筹码主链路。
 > - 配置 `TICKFLOW_API_KEY` 后，TickFlow 会作为可选 A 股日 K 数据源和大盘复盘增强源实例化；`TICKFLOW_PRIORITY` 只影响普通 A 股日 K/通用数据源回退链。实时行情优先级由 `REALTIME_SOURCE_PRIORITY` 单独控制，只有显式包含 `tickflow` 时才会使用 TickFlow 实时行情。`REALTIME_SOURCE_PRIORITY` 中排在 `tickflow` 前面的数据源会先被尝试。

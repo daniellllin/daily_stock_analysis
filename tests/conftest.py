@@ -264,5 +264,6 @@ def _offline_tw_stock_names(request, monkeypatch):
 
     tw_stock_names._reset_cache_for_tests()
     monkeypatch.setattr(tw_stock_names, "_load", lambda board: {})
+    monkeypatch.setattr(tw_stock_names, "_index_chinese_name", lambda code: None)
     yield
     tw_stock_names._reset_cache_for_tests()

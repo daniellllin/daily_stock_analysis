@@ -90,7 +90,9 @@ class TestReportRenderer(unittest.TestCase):
 
         self.assertIsNotNone(out)
         self.assertIn("持有", out)
-        self.assertIn("🟡观望:1", out)
+        # Header uses the same emoji/label as the stock line (🟡 持有), not a 3-bucket 观望 count.
+        self.assertIn("🟡持有:1", out)
+        self.assertNotIn("🔴", out)
 
     def test_render_markdown_uses_explicit_avoid_and_alert_text(self) -> None:
         avoid = _make_result(

@@ -831,6 +831,32 @@ class TestNotificationServiceReportGeneration(unittest.TestCase):
         self.assertNotIn("Strong Buy", summary)
 
     @mock.patch("src.notification.get_config")
+    def test_dashboard_header_counts_match_per_stock_signal_emojis(
+        self, mock_get_config: mock.MagicMock
+    ):
+        mock_get_config.return_value = _make_config(report_renderer_enabled=False)
+        service = NotificationService()
+
+        def _r(code: str, score: int, advice: str, decision: str) -> AnalysisResult:
+            return AnalysisResult(
+                code=code, name=code, sentiment_score=score, trend_prediction="震荡",
+                operation_advice=advice, decision_type=decision, report_language="zh",
+            )
+
+        out = service.generate_dashboard_report([
+            _r("3706.TW", 68, "买入", "buy"),
+            _r("1609.TW", 58, "观望", "hold"),
+            _r("1514.TW", 51, "观望", "hold"),
+            _r("2355.TW", 36, "减仓", "sell"),
+        ])
+
+        header = next(line for line in out.splitlines() if line.startswith(">"))
+        self.assertIn("🟢买入:1 ⚪观望:2 🟠减仓:1", header)
+        # Reduce is not a full sell: the header must not show a red sell count.
+        self.assertNotIn("🔴", header)
+        self.assertIn("🟠 **待确认股票(2355.TW)**: 减仓", out)
+
+    @mock.patch("src.notification.get_config")
     def test_report_rows_and_summary_use_same_score_aligned_action(
         self, mock_get_config: mock.MagicMock
     ):
@@ -848,7 +874,8 @@ class TestNotificationServiceReportGeneration(unittest.TestCase):
 
         out = service.generate_brief_report([result], report_date="2026-07-11")
 
-        self.assertIn("🟢1 🟡0 🔴0", out)
+        self.assertIn("| 🟢1", out)
+        self.assertNotIn("🟡", out.split("\n\n")[1])
         self.assertIn("Buy | Score 72", out)
         self.assertNotIn("Hold | Score 72", out)
 

@@ -9,8 +9,10 @@ Chinese short names (如「大亞」「台積電」) once per process:
   - 上櫃 TPEx: https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes
 
 Both are government open data (OGDL v1), need no key, and list every traded
-security including ETFs. Fail-open: any network or format error leaves the
-table empty for that board, so callers keep their existing (English) name.
+security including ETFs. When a feed is unreachable (TPEx often times out from
+CI runners) or lacks the code, the bundled stock index
+(``stocks.index.json``, which carries TWSE/TPEx Chinese names) is used
+instead. Fail-open: with neither source the caller keeps its existing name.
 """
 
 from __future__ import annotations
@@ -87,7 +89,21 @@ def get_tw_chinese_name(stock_code: str) -> Optional[str]:
         if suffix not in _tables:
             _tables[suffix] = _load(suffix)
         table = _tables[suffix]
-    return table.get(base) or None
+    return table.get(base) or _index_chinese_name(code)
+
+
+def _index_chinese_name(code: str) -> Optional[str]:
+    """Chinese name from the bundled stock index, used when the live feed misses."""
+    try:
+        from src.data.stock_index_loader import get_index_stock_name
+
+        name = get_index_stock_name(code)
+    except Exception as exc:  # fail-open: keep the caller's existing name
+        logger.debug("[tw-names] stock index lookup failed for %s: %s", code, exc)
+        return None
+    if name and any("\u4e00" <= ch <= "\u9fff" for ch in name):
+        return name
+    return None
 
 
 def _reset_cache_for_tests() -> None:

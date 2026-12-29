@@ -20,6 +20,7 @@ from src.market_phase_summary import format_public_market_status_line, format_pu
 from src.report_language import (
     get_localized_stock_name,
     get_report_labels,
+    format_signal_level_counts,
     get_signal_level,
     get_chip_unavailable_reason,
     is_chip_structure_unavailable,
@@ -244,8 +245,12 @@ def render(
                     return line
         return ""
 
+    signal_pairs = [(e["signal_emoji"], e["signal_text"]) for e in sorted_enriched]
     context: Dict[str, Any] = {
         "report_date": report_date,
+        # Header counts use the same emoji/label as each stock line.
+        "signal_counts_text": format_signal_level_counts(signal_pairs),
+        "signal_counts_compact": format_signal_level_counts(signal_pairs, with_text=False),
         "report_timestamp": report_timestamp,
         "results": sorted_results,
         "enriched": sorted_enriched,  # Sorted by sentiment_score desc

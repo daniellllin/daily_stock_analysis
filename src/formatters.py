@@ -914,11 +914,23 @@ def _format_telegram_markdown_unprotected(content: str) -> str:
     return result.strip()
 
 
+_TELEGRAM_LEGACY_PROTECTED = re.compile(
+    r'(?P<link>\[[^\]\n]+\]\([^)\n]+\))'
+    r'|(?P<entity>\*[^*\n]+\*|`[^`\n]+`)'
+    r'|\['
+)
+
+
 def escape_telegram_non_link_markdown_chars(content: str) -> str:
-    """Escape Telegram Markdown link metacharacters outside valid links."""
-    return re.sub(
-        r'(?P<link>\[[^\]]+\]\([^)]+\))|[\[\]()]',
-        lambda match: match.group("link") or "\\" + match.group(),
+    """Escape stray link openers for Telegram legacy Markdown.
+
+    Legacy Markdown only treats ``[`` as a link start, so ``(`` / ``)`` / ``]``
+    need no escaping, and a backslash inside a bold or code entity is shown
+    literally (e.g. ``*神达\\(3706.TW\\)*``). Only ``[`` outside valid links and
+    entities is escaped.
+    """
+    return _TELEGRAM_LEGACY_PROTECTED.sub(
+        lambda match: match.group("link") or match.group("entity") or "\\[",
         content,
     )
 

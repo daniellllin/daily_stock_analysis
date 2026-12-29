@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Iterable, Optional
 
 from src.schemas.decision_scale import signal_key_for_score
 
@@ -1400,6 +1400,36 @@ def get_signal_level(advice: Any, score: Any, language: Optional[str]) -> tuple[
     if score_signal == "reduce":
         return (_OPERATION_ADVICE_TRANSLATIONS["reduce"][normalized_language], "🟠", "reduce")
     return (_OPERATION_ADVICE_TRANSLATIONS["sell"][normalized_language], "🔴", "sell")
+
+
+_SIGNAL_EMOJI_ORDER = ("💚", "🟢", "🟡", "⚪", "🟠", "🔴")
+
+
+def summarize_signal_levels(signals: Iterable[tuple[str, str]]) -> list[tuple[str, str, int]]:
+    """Count (emoji, text) signal pairs so headers match the per-stock list.
+
+    Ordered from most bullish to most bearish; pairs sharing an emoji keep
+    first-appearance order.
+    """
+    counts: Dict[tuple[str, str], int] = {}
+    for emoji, text in signals:
+        key = (str(emoji or ""), str(text or ""))
+        counts[key] = counts.get(key, 0) + 1
+
+    def _rank(item: tuple[tuple[str, str], int]) -> int:
+        emoji = item[0][0]
+        return _SIGNAL_EMOJI_ORDER.index(emoji) if emoji in _SIGNAL_EMOJI_ORDER else len(_SIGNAL_EMOJI_ORDER)
+
+    ordered = sorted(counts.items(), key=_rank)
+    return [(emoji, text, count) for (emoji, text), count in ordered]
+
+
+def format_signal_level_counts(signals: Iterable[tuple[str, str]], *, with_text: bool = True) -> str:
+    """Render e.g. "🟢买入:1 ⚪观望:5 🟠减仓:2" from per-stock (emoji, text) pairs."""
+    parts = []
+    for emoji, text, count in summarize_signal_levels(signals):
+        parts.append(f"{emoji}{text}:{count}" if with_text else f"{emoji}{count}")
+    return " ".join(parts)
 
 
 def get_localized_stock_name(value: Any, code: Any, language: Optional[str]) -> str:
