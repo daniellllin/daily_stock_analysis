@@ -465,9 +465,17 @@ class TestNotificationMarkdownFormatters(unittest.TestCase):
 
         result = format_telegram_markdown(text)
 
-        self.assertIn("*\\[P4\\] 日报*", result)
-        self.assertIn("- 600519：\\[P4\\] 强势 \\(观察\\)", result)
+        # Inside a bold entity Telegram shows backslashes literally, so nothing is escaped there.
+        self.assertIn("*[P4] 日报*", result)
+        # Outside entities only the link opener needs escaping; parentheses never do.
+        self.assertIn("- 600519：\\[P4] 强势 (观察)", result)
         self.assertIn("[详情](https://example.com/report)", result)
+
+    def test_telegram_formatter_keeps_stock_code_parentheses_in_bold_unescaped(self):
+        result = format_telegram_markdown("🟢 **神达(3706.TW)**: 买入 | 评分 68")
+
+        self.assertIn("*神达(3706.TW)*", result)
+        self.assertNotIn("\\", result)
 
     def test_telegram_formatter_preserves_text_that_looks_like_a_link_placeholder(self):
         text = "@@DSA_TELEGRAM_LINK_0@@ [Source](https://example.org/news)"

@@ -7,8 +7,9 @@ from unittest.mock import MagicMock, patch
 from data_provider import tw_stock_names
 from data_provider.yfinance_fetcher import YfinanceFetcher
 
-# Captured at import, before the autouse conftest fixture swaps _load out.
+# Captured at import, before the autouse conftest fixture swaps these out.
 _REAL_LOAD = tw_stock_names._load
+_REAL_INDEX_NAME = tw_stock_names._index_chinese_name
 
 
 class ParseNameRowsTestCase(unittest.TestCase):
@@ -48,6 +49,41 @@ class GetTwChineseNameTestCase(unittest.TestCase):
         for code in ("AAPL", "600519", "7203.T", "0700.HK", ""):
             self.assertIsNone(tw_stock_names.get_tw_chinese_name(code))
         self.assertEqual(self.loads, [])
+
+
+class StockIndexFallbackTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        tw_stock_names._reset_cache_for_tests()
+        self.addCleanup(tw_stock_names._reset_cache_for_tests)
+
+    def test_uses_stock_index_when_live_feed_is_unavailable(self) -> None:
+        # TPEx timed out (empty table): the bundled index still gives 穩懋, not Yahoo English.
+        with patch.object(tw_stock_names, "_load", return_value={}), patch.object(
+            tw_stock_names, "_index_chinese_name", side_effect=_REAL_INDEX_NAME
+        ), patch(
+            "src.data.stock_index_loader.get_index_stock_name",
+            side_effect=lambda code: {"3105.TWO": "穩懋"}.get(code),
+        ):
+            self.assertEqual(tw_stock_names.get_tw_chinese_name("3105.TWO"), "穩懋")
+            self.assertIsNone(tw_stock_names.get_tw_chinese_name("9999.TWO"))
+
+    def test_live_feed_wins_over_stock_index(self) -> None:
+        with patch.object(tw_stock_names, "_load", return_value={"3105": "穩懋半導體"}), patch.object(
+            tw_stock_names, "_index_chinese_name", side_effect=_REAL_INDEX_NAME
+        ), patch("src.data.stock_index_loader.get_index_stock_name", return_value="穩懋") as index:
+            self.assertEqual(tw_stock_names.get_tw_chinese_name("3105.TWO"), "穩懋半導體")
+        index.assert_not_called()
+
+    def test_ignores_non_chinese_index_names_and_index_errors(self) -> None:
+        with patch(
+            "src.data.stock_index_loader.get_index_stock_name", return_value="WIN SEMICONDUCTORS CORP"
+        ):
+            self.assertIsNone(_REAL_INDEX_NAME("3105.TWO"))
+        with patch("src.data.stock_index_loader.get_index_stock_name", side_effect=ValueError("bad index")):
+            self.assertIsNone(_REAL_INDEX_NAME("3105.TWO"))
+
+    def test_bundled_index_carries_tpex_chinese_names(self) -> None:
+        self.assertEqual(_REAL_INDEX_NAME("3105.TWO"), "穩懋")
 
 
 class LoadFailOpenTestCase(unittest.TestCase):
