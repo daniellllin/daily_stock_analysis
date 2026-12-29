@@ -340,3 +340,54 @@ def test_refines_hold_pullback_near_support_as_shakeout_watch() -> None:
     assert result.decision_type == "hold"
     assert result.operation_advice == "洗盘观察"
     assert "更适合按洗盘观察处理" in result.risk_warning
+
+
+def _offshore_unsupported_fund_flow(market: str) -> dict:
+    """Shape built by the offshore (US/TW/JP/KR) fundamental pipeline."""
+    return {"market": market, "capital_flow": {"status": "not_supported", "data": {}}}
+
+
+def test_keeps_buy_for_offshore_markets_without_a_capital_flow_source() -> None:
+    for market in ("us", "tw", "jp", "kr"):
+        result = _result(decision_type="buy", operation_advice="买入", score=76, current_price=32.0)
+
+        stabilize_decision_with_structure(
+            result,
+            SimpleNamespace(support_levels=[30.0], resistance_levels=[34.0]),
+            _offshore_unsupported_fund_flow(market),
+        )
+
+        assert result.decision_type == "buy", market
+        assert result.operation_advice == "买入", market
+        assert result.sentiment_score == 76, market
+        stability = result.dashboard["decision_stability"]
+        assert stability["applied"] is False
+        assert stability["capital_flow_bias"] == "unavailable"
+
+
+def test_still_downgrades_a_share_buy_when_capital_flow_is_not_supported() -> None:
+    result = _result(decision_type="buy", operation_advice="买入", score=76, current_price=32.0)
+
+    stabilize_decision_with_structure(
+        result,
+        SimpleNamespace(support_levels=[30.0], resistance_levels=[34.0]),
+        {"market": "cn", "capital_flow": {"status": "not_supported", "data": {}}},
+    )
+
+    assert result.decision_type == "hold"
+    assert result.operation_advice == "持有观察"
+    assert result.sentiment_score <= 59
+
+
+def test_still_downgrades_offshore_buy_when_a_flow_source_returns_no_data() -> None:
+    # HK with Futu has a capital-flow source; an empty payload is a data gap.
+    result = _result(decision_type="buy", operation_advice="买入", score=76, current_price=32.0)
+
+    stabilize_decision_with_structure(
+        result,
+        SimpleNamespace(support_levels=[30.0], resistance_levels=[34.0]),
+        {"market": "hk", "capital_flow": {"status": "ok", "data": {}}},
+    )
+
+    assert result.decision_type == "hold"
+    assert result.sentiment_score <= 59
