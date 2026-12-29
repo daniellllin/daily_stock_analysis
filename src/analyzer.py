@@ -1518,7 +1518,13 @@ def stabilize_decision_with_structure(
         flow_bias, flow_reason = _capital_flow_bias_with_status(fundamental_context)
         if flow_bias == "unavailable":
             if isinstance(fundamental_context, dict) and "capital_flow" in fundamental_context:
-                if decision_type == "buy" or advice_decision_type == "buy":
+                # Offshore markets (US/TW/JP/KR/AU, HK without Futu) never have a
+                # capital-flow source, so requiring it would rule out every buy call
+                # there. Only A-share data gaps downgrade a buy.
+                wants_buy = decision_type == "buy" or advice_decision_type == "buy"
+                if wants_buy and not _capital_flow_structurally_unsupported(
+                    fundamental_context, flow_reason
+                ):
                     _downgrade_buy_without_capital_flow(
                         result,
                         language,
@@ -1784,6 +1790,20 @@ def _capital_flow_bias_with_status(
         if signal is not None:
             return signal, "ok"
     return "neutral", "neutral"
+
+
+def _capital_flow_structurally_unsupported(
+    fundamental_context: Optional[Dict[str, Any]],
+    flow_reason: str,
+) -> bool:
+    """True when the market has no capital-flow source at all (not a data gap)."""
+    if not isinstance(fundamental_context, dict):
+        return False
+    market = str(fundamental_context.get("market") or "").strip().lower()
+    if not market or market == "cn":
+        return False
+    normalized = str(flow_reason or "").strip().lower().replace("-", " ").replace("_", " ")
+    return normalized in _CAPITAL_FLOW_UNAVAILABLE_STATUS or "not supported" in normalized
 
 
 def _capital_flow_status_for_stability(reason: str, language: str) -> str:
