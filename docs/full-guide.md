@@ -546,7 +546,7 @@ Flex Web Service token 只能下载预先配置的 Flex 报表，不能下单、
 | `GUARD_SCAN_BODY` | 是否同时扫描请求体（默认只检查路径、查询参数和请求头） | `false` |
 | `GUARD_PASSIVE_MODE` | 仅记录日志不拦截，便于先观察 | `false` |
 | `MARKET_REVIEW_ENABLED` | 启用大盘复盘 | `true` |
-| `DAILY_MARKET_CONTEXT_ENABLED` | 将当日大盘环境摘要注入个股分析 Prompt，并在高风险/退潮环境下软化激进买入建议；默认开启，设为 `false` 后仍可运行大盘复盘 | `true` |
+| `DAILY_MARKET_CONTEXT_ENABLED` | 将当日大盘环境摘要注入个股分析 Prompt，并在高风险/退潮环境下软化激进买入建议；默认开启，设为 `false` 后仍可运行大盘复盘；GitHub Actions 读取同名 Variable | `true` |
 | `MARKET_REVIEW_REGION` | 大盘复盘市场区域：cn(A股)、hk(港股)、us(美股)、jp(日股)、kr(韩股)、tw(台股)、au(澳股，ASX `.AX`，详见 [澳股支持](asx_support.md))、both(全部七个市场 `cn,hk,us,jp,kr,tw,au`)，支持逗号子集（如 cn,tw） | `cn` |
 | `ANALYSIS_MARKETS` | 仅分析 `STOCK_LIST`（含 `--stocks`）中指定市场的股票，逗号分隔：`cn/hk/us/jp/kr/tw/au`；留空=全部。GitHub Actions 定时任务按 cron 自动设为 `tw` / `us` | 空 |
 | `MARKET_REVIEW_COLOR_SCHEME` | 大盘复盘指数涨跌颜色：`green_up`=绿涨红跌（默认），`red_up`=红涨绿跌 | `green_up` |
